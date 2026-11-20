@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Masarak.API.Policies;
 using Masarak.Application.DTOs;
 using Masarak.Application.Interfaces;
+using Masarak.Domain.Enums;
 using Masarak.Domain.ValueObjects;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -109,13 +110,39 @@ namespace Masarak.API.Controllers
         }
 
         [HttpGet("sessions/{id}/token")]
-        public IActionResult GetAgoraToken(int id)
+        public async Task<IActionResult> GetAgoraToken(int id, CancellationToken ct)
         {
-            // Note: In a real app, verify the student is allowed to join this session
+            var userId = GetUserId();
+            var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId, ct);
+            if (student == null) return NotFound(new { message = "Student profile not found." });
+
+            SessionDto session;
+            try
+            {
+                session = await _sessionService.GetStudentSessionByIdAsync(userId, id, ct);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+
+            var isEnrolled = await _context.StudentClasses
+                .AnyAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
+
+            if (!isEnrolled)
+            {
+                return StatusCode(403, new { message = "You are not enrolled in the class for this session." });
+            }
+
+            if (session.Status != SessionStatus.Live)
+            {
+                return BadRequest(new { message = "Session is not currently live." });
+            }
+
             string channelName = id.ToString();
-            string uid = GetUserId().ToString();
+            string uid = userId.ToString();
             string token = _agoraTokenService.GenerateRtcToken(channelName, uid, "publisher");
-            return Ok(new { token, channelName, uid });
+            return Ok(new { appId = _agoraTokenService.AppId, token, channelName, uid });
         }
     }
 }

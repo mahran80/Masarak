@@ -1,8 +1,7 @@
 using System;
+using AgoraIO.Media;
 using Masarak.Application.Interfaces;
 using Microsoft.Extensions.Configuration;
-// using Agora.Rtc;
-// using AgoraIO.Media;
 
 namespace Masarak.Infrastructure.Services
 {
@@ -10,6 +9,8 @@ namespace Masarak.Infrastructure.Services
     {
         private readonly string _appId;
         private readonly string _appCertificate;
+
+        public string AppId => _appId;
 
         public AgoraTokenService(IConfiguration configuration)
         {
@@ -22,8 +23,17 @@ namespace Masarak.Infrastructure.Services
             uint privilegeExpiredTs = (uint)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + expireTimeInSeconds);
             bool isPublisher = role.Equals("publisher", StringComparison.OrdinalIgnoreCase);
 
-            var builder = new AgoraIO.Rtc.RtcTokenBuilder();
-            return builder.BuildToken(_appId, _appCertificate, channelName, isPublisher, privilegeExpiredTs);
+            var token = new AccessToken(_appId, _appCertificate, channelName, uid ?? "");
+            token.AddPrivilege(Privileges.kJoinChannel, privilegeExpiredTs);
+
+            if (isPublisher)
+            {
+                token.AddPrivilege(Privileges.kPublishAudioStream, privilegeExpiredTs);
+                token.AddPrivilege(Privileges.kPublishVideoStream, privilegeExpiredTs);
+                token.AddPrivilege(Privileges.kPublishDataStream, privilegeExpiredTs);
+            }
+
+            return token.Build();
         }
     }
 }

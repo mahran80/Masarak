@@ -102,12 +102,12 @@ export class LiveRoomComponent implements OnInit, OnDestroy {
     try {
       // 1. Fetch token
       const endpoint = `${environment.apiUrl}/${role}/sessions/${sessionId}/token`;
-      this.http.get<{ token: string; channelName: string; uid: string }>(endpoint)
+      this.http.get<{ appId: string; token: string; channelName: string; uid: string }>(endpoint)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: async (res) => {
             await this.liveSessionService.joinSession(sessionId);
-            await this.joinChannel(res.token, res.channelName, res.uid);
+            await this.joinChannel(res.appId, res.token, res.channelName, res.uid);
           },
           error: (err) => {
             this.errorMessage.set('Failed to connect to the live session. Please check your permissions.');
@@ -121,7 +121,7 @@ export class LiveRoomComponent implements OnInit, OnDestroy {
     }
   }
 
-  private async joinChannel(token: string, channel: string, uid: string): Promise<void> {
+  private async joinChannel(appId: string, token: string, channel: string, uid: string): Promise<void> {
     this.client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
 
     this.client.on('user-published', async (user: IAgoraRTCRemoteUser, mediaType: 'audio' | 'video') => {
@@ -149,11 +149,8 @@ export class LiveRoomComponent implements OnInit, OnDestroy {
       this.updateRemoteUsers();
     });
 
-    // TODO: In a real app, use the actual App ID here
-    const APP_ID = "REPLACE_WITH_AGORA_APP_ID"; 
-
     try {
-      await this.client.join(APP_ID, channel, token, Number(uid));
+      await this.client.join(appId, channel, token, Number(uid));
       
       this.localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
       this.localVideoTrack = await AgoraRTC.createCameraVideoTrack();
@@ -167,10 +164,9 @@ export class LiveRoomComponent implements OnInit, OnDestroy {
 
     } catch (e) {
       console.error('Agora join failed', e);
-      // Because we're using a mock token, this will fail in development. 
-      // We will show a mock UI if joining fails.
+      // Fallback UI if joining fails
       this.isLoading.set(false);
-      this.errorMessage.set('Connected in Mock Mode. (Real App ID needed for video).');
+      this.errorMessage.set('Live connection error. Please verify media permissions and network access.');
     }
   }
 

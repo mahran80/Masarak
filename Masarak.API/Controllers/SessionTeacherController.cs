@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Masarak.API.Policies;
 using Masarak.Application.DTOs;
 using Masarak.Application.Interfaces;
+using Masarak.Domain.Enums;
 using Masarak.Domain.ValueObjects;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -134,13 +135,32 @@ namespace Masarak.API.Controllers
         }
 
         [HttpGet("sessions/{id}/token")]
-        public IActionResult GetAgoraToken(int id)
+        public async Task<IActionResult> GetAgoraToken(int id, CancellationToken ct)
         {
-            // Note: In a real app, verify the teacher owns the session here
+            var userId = GetUserId();
+            SessionDto session;
+            try
+            {
+                session = await _sessionService.GetTeacherSessionByIdAsync(userId, id, ct);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
+
+            if (session.Status == SessionStatus.Completed || session.Status == SessionStatus.Cancelled)
+            {
+                return BadRequest(new { message = "Session is not active." });
+            }
+
             string channelName = id.ToString();
-            string uid = GetUserId().ToString();
+            string uid = userId.ToString();
             string token = _agoraTokenService.GenerateRtcToken(channelName, uid, "publisher");
-            return Ok(new { token, channelName, uid });
+            return Ok(new { appId = _agoraTokenService.AppId, token, channelName, uid });
         }
     }
 }
