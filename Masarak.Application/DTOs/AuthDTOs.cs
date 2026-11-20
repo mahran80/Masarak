@@ -26,6 +26,8 @@ namespace Masarak.Application.DTOs
         /// <summary>Role name: Admin | Teacher | Student | Parent</summary>
         [Required]
         public string Role { get; set; } = null!;
+
+        public int? GradeId { get; set; }
     }
 
     // ─── Login ───────────────────────────────────────────────────────────────────
@@ -110,6 +112,8 @@ namespace Masarak.Application.DTOs
         public string? Country { get; set; }
         public bool IsActive { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? StudentLinkageCode { get; set; }
+        public string? AvatarUrl { get; set; }
     }
 
     public class MessageResponse

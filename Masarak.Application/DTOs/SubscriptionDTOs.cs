@@ -14,7 +14,8 @@ namespace Masarak.Application.DTOs
         DateTime StartDate,
         DateTime EndDate,
         ActivationMethod ActivationMethod,
-        string? AdminNote
+        string? AdminNote,
+        bool IsStripeManaged
     );
 
     public record PlanDto(
@@ -27,9 +28,32 @@ namespace Masarak.Application.DTOs
         int DurationDays,
         int MaxSubjects,
         bool HasAi,
-        bool HasLiveClass,
-        bool HasRecordings
+        bool HasLiveClass
     );
+
+    public record CreatePlanRequest
+    {
+        public string Name { get; init; } = null!;
+        public string? Description { get; init; }
+        public PlanType Type { get; init; }
+        public decimal Price { get; init; }
+        public string Currency { get; init; } = "EGP";
+        public int DurationDays { get; init; } = 30;
+        public int MaxSubjects { get; init; }
+        public bool HasAi { get; init; }
+        public bool HasLiveClass { get; init; }
+    }
+
+    public record UpdatePlanRequest
+    {
+        public string Name { get; init; } = null!;
+        public string? Description { get; init; }
+        public decimal Price { get; init; }
+        public int DurationDays { get; init; }
+        public int MaxSubjects { get; init; }
+        public bool HasAi { get; init; }
+        public bool HasLiveClass { get; init; }
+    }
 
     public record ParentStudentLinkDto(
         int LinkId,
@@ -67,6 +91,7 @@ namespace Masarak.Application.DTOs
         public int PlanId { get; init; }
         public string SuccessUrl { get; init; } = null!;
         public string CancelUrl { get; init; } = null!;
+        public List<int>? SubjectIds { get; init; }
     }
 
     public record CheckoutResult(string CheckoutUrl, string SessionId);
@@ -78,6 +103,7 @@ namespace Masarak.Application.DTOs
         public int StudentUserId { get; init; }
         public int PlanId { get; init; }
         public string? Note { get; init; }
+        public List<int>? SubjectIds { get; init; }
     }
 
     public record AdminCancelRequest

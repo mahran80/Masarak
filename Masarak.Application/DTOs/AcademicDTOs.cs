@@ -15,9 +15,25 @@ namespace Masarak.Application.DTOs
         int GradeId, string Name, string? NameAr,
         IEnumerable<SubjectDto> Subjects, IEnumerable<ClassDto> Classes);
 
+    // ── Categories ────────────────────────────────────────────────────────
+    public record SubjectCategoryDto(
+        int SubjectCategoryId,
+        string Name,
+        string? NameAr,
+        bool IsActive
+    );
+
+    // ── Subjects ────────────────────────────────────────────────────────
     public record SubjectDto(
-        int SubjectId, int GradeId, string Name, string? NameAr,
-        string Code, bool IsActive);
+        int SubjectId,
+        int GradeId,
+        string GradeName,
+        int SubjectCategoryId,
+        string Name,
+        string? NameAr,
+        string Code,
+        bool IsActive
+    );
 
     public record ClassDto(
         int ClassId, int GradeId, string GradeName, string Name,
@@ -25,20 +41,22 @@ namespace Masarak.Application.DTOs
 
     public record TeachingAssignmentDto(
         int Id, int TeacherId, string TeacherName,
-        string ClassName, string SubjectName, int AcademicYear, bool IsActive);
+        int ClassId, string ClassName, int SubjectId, string SubjectName, int AcademicYear, bool IsActive,
+        int GradeId = 0, string GradeName = "");
 
     public record StudentClassDto(
         int StudentClassId, int StudentId, string StudentName,
         int ClassId, string ClassName);
 
     public record StudentInClassDto(
-        int StudentId, string FullName, string Email);
+        int StudentClassId, int StudentId, int UserId, string FullName, string Email,
+        EnrollmentType EnrollmentType, IEnumerable<string> EnrolledSubjects);
 
     public record SessionDto(
         int SessionId, string Title, string? Description,
         DateTime ScheduledAt, int DurationMinutes, DateTime EndsAt,
         string? EmbedUrl, SessionStatus Status,
-        string SubjectName, string ClassName, string TeacherName);
+        string SubjectName, int ClassId, string ClassName, string TeacherName, int AssignmentId);
 
     public record WeeklyScheduleDto(
         DateTime WeekStart, DateTime WeekEnd,
@@ -81,6 +99,9 @@ namespace Masarak.Application.DTOs
     {
         [Required]
         public int GradeId { get; set; }
+
+        [Required]
+        public int SubjectCategoryId { get; set; }
 
         [Required, MaxLength(150)]
         public string Name { get; set; } = null!;
@@ -156,6 +177,12 @@ namespace Masarak.Application.DTOs
         public int AcademicYear { get; set; }
     }
 
+    public class UpdateTeacherSpecializationRequest
+    {
+        [Required]
+        public List<int> SubjectIds { get; set; } = new();
+    }
+
     public class ScheduleSessionRequest
     {
         [Required]
@@ -191,5 +218,29 @@ namespace Masarak.Application.DTOs
 
         [MaxLength(500)]
         public string? EmbedUrl { get; set; }
+    }
+
+    public class AdminScheduleSessionRequest
+    {
+        [Required]
+        public int ClassId { get; set; }
+
+        [Required]
+        public int SubjectId { get; set; }
+
+        [Required, MaxLength(100)]
+        public string Title { get; set; } = null!;
+
+        [MaxLength(500)]
+        public string? Description { get; set; }
+
+        [Required]
+        public DateTime ScheduledAt { get; set; }
+
+        [Required, Range(15, 300)]
+        public int DurationMinutes { get; set; }
+
+        public bool IsRecurring { get; set; }
+        public DateTime? RecurUntil { get; set; }
     }
 }

@@ -170,10 +170,14 @@ namespace Masarak.API.Extensions
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IJwtService, JwtService>();
             services.AddScoped<IPasswordService, PasswordService>();
+            services.AddScoped<IProfileService, ProfileService>();
 
             // Email Service
             services.Configure<SmtpSettings>(configuration.GetSection("SmtpSettings"));
             services.AddScoped<IEmailService, EmailService>();
+
+            // Admin Services
+            services.AddScoped<IAdminUserService, AdminUserService>();
 
             // Subscription Services
             services.Configure<StripeSettings>(configuration.GetSection("StripeSettings"));
@@ -198,6 +202,8 @@ namespace Masarak.API.Extensions
             services.AddSingleton<Masarak.Domain.Services.ScheduleConflictChecker>();
             services.AddScoped<IAcademicService, AcademicService>();
             services.AddScoped<ISessionService, SessionService>();
+            services.AddScoped<ISessionAdminService, SessionAdminService>();
+            services.AddScoped<IAgoraTokenService, AgoraTokenService>();
 
             // ── Phase 3 Assessment Core ───────────────────────────────────────
             services.AddScoped<IAssignmentRepository, Masarak.Infrastructure.Persistence.Repositories.AssignmentRepository>();
@@ -206,7 +212,15 @@ namespace Masarak.API.Extensions
             services.AddScoped<ISubmissionRepository, Masarak.Infrastructure.Persistence.Repositories.SubmissionRepository>();
             services.AddScoped<IStudentPerformanceRepository, Masarak.Infrastructure.Persistence.Repositories.StudentPerformanceRepository>();
             
-            services.AddScoped<IFileStorageService, LocalFileStorageService>();
+            var azureStorageConnectionString = configuration.GetConnectionString("AzureBlobStorage");
+            if (!string.IsNullOrEmpty(azureStorageConnectionString))
+            {
+                services.AddScoped<IFileStorageService, AzureBlobStorageService>();
+            }
+            else
+            {
+                services.AddScoped<IFileStorageService, LocalFileStorageService>();
+            }
             services.AddScoped<IAssessmentService, AssessmentService>();
 
             // ── Phase 4 Attendance, Content & Chat ────────────────────────────
@@ -221,6 +235,10 @@ namespace Masarak.API.Extensions
             services.AddScoped<IAttendanceService, AttendanceService>();
             services.AddScoped<IContentService, ContentService>();
             services.AddScoped<IChatService, ChatService>();
+            
+            // ── Phase 4.5 Lessons ──────────────────────────────────────────────
+            services.AddScoped<ITeacherLessonService, LessonService>();
+            services.AddScoped<IStudentLessonService, LessonService>();
 
             // ── Phase 5 AI Recommendations & Analytics ────────────────────────
             services.AddScoped<IAiRecommendationRepository, Masarak.Infrastructure.Persistence.Repositories.AiRecommendationRepository>();

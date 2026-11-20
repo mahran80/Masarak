@@ -51,6 +51,7 @@ namespace Masarak.Infrastructure.Services
             var item = ContentItem.CreateUrlBased(
                 request.TeachingAssignmentId,
                 request.SessionId,
+                request.LessonId,
                 request.Type,
                 request.SourceType,
                 request.Title,
@@ -62,15 +63,16 @@ namespace Masarak.Infrastructure.Services
         }
 
         public async Task<ContentItemDto> UploadContentFileAsync(
-            int teacherUserId, int teachingAssignmentId, int? sessionId,
+            int teacherUserId, int teachingAssignmentId, int? sessionId, int? lessonId,
             ContentType type, string title, string? description,
             Stream fileStream, string fileName, CancellationToken ct = default)
         {
             await VerifyTeacherOwnership(teacherUserId, teachingAssignmentId, ct);
 
             // Determine container and validate file size
-            var container = type == ContentType.Video ? VideoContainer : DocumentContainer;
-            var maxSize = type == ContentType.Video ? MaxVideoSizeBytes : MaxDocumentSizeBytes;
+            bool isVideo = type == ContentType.Video;
+            var container = isVideo ? VideoContainer : DocumentContainer;
+            var maxSize = isVideo ? MaxVideoSizeBytes : MaxDocumentSizeBytes;
 
             if (fileStream.Length > maxSize)
                 throw new InvalidOperationException($"File exceeds maximum size of {maxSize / (1024 * 1024)} MB.");
@@ -79,7 +81,7 @@ namespace Masarak.Infrastructure.Services
             var (blobName, publicUrl) = await _fileStorage.UploadAsync(fileStream, fileName, container, ct);
 
             var item = ContentItem.CreateBlobBased(
-                teachingAssignmentId, sessionId,
+                teachingAssignmentId, sessionId, lessonId,
                 type, title, description,
                 blobName, publicUrl, fileStream.Length);
 
@@ -186,6 +188,8 @@ namespace Masarak.Infrastructure.Services
                 ResourceUrl:   item.ResourceUrl,
                 FileSizeBytes: item.FileSizeBytes,
                 CreatedAt:     item.CreatedAt,
-                IsActive:      item.IsActive);
+                IsActive:      item.IsActive,
+                LessonId:      item.LessonId,
+                LessonTitle:   item.Lesson?.Title);
     }
 }

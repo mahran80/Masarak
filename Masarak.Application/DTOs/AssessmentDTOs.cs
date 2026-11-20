@@ -12,11 +12,12 @@ namespace Masarak.Application.DTOs
 
     public record SubmissionDetailDto(
         int SubmissionId, int StudentId, string StudentName, SubmissionStatus Status, 
-        decimal? Score, DateTime SubmittedAt, bool HasFile);
+        decimal? Score, DateTime SubmittedAt, bool HasFile, decimal MaxScore);
 
     public class CreateAssignmentRequest
     {
         [Required] public int TeachingAssignmentId { get; set; }
+        public int? LessonId { get; set; }
         [Required, MaxLength(255)] public string Title { get; set; } = null!;
         public string? Instructions { get; set; }
         [Required] public DateTime DueDate { get; set; }
@@ -45,6 +46,7 @@ namespace Masarak.Application.DTOs
     public class CreateExamRequest
     {
         [Required] public int TeachingAssignmentId { get; set; }
+        public int? LessonId { get; set; }
         [Required, MaxLength(255)] public string Title { get; set; } = null!;
         public string? Instructions { get; set; }
         [Required] public DateTime StartTime { get; set; }
@@ -65,6 +67,12 @@ namespace Masarak.Application.DTOs
     }
 
     public class UpdateQuestionRequest : AddQuestionRequest { }
+
+    public class AddQuestionsFromBankRequest
+    {
+        [Required]
+        public IEnumerable<int> QuestionBankIds { get; set; } = new List<int>();
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Teacher - Grading Dashboard DTOs
@@ -130,6 +138,11 @@ namespace Masarak.Application.DTOs
     public record AnswerResultDto(
         int QuestionId, string QuestionText, string? YourAnswer, string? CorrectAnswer, 
         decimal MarksAwarded, decimal MaxMarks, AnswerGradingStatus GradingStatus, string? Feedback);
+
+    public record StudentExamGradeDto(
+        int StudentExamId, int ExamId, string ExamTitle, string SubjectName, 
+        decimal FinalScore, decimal TotalMarks, decimal Percentage, 
+        DateTime? SubmittedAt, bool HasPendingManualGrading);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Performance DTOs

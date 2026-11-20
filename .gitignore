@@ -7,4 +7,22 @@
 *.log
 appsettings.Development.json
 stripe.exe
-tatus
+*.code-workspace
+
+# Angular build caches and dependencies
+**/node_modules/
+**/.angular/
+**/dist/
+
+# Bundled node distribution and archives
+**/node-v*
+*.zip
+
+# Uploaded content and transient files
+Masarak.API/wwwroot/uploads/*
+!Masarak.API/wwwroot/uploads/*/.gitkeep
+
+# Local transient traces & runner state
+1-trace.network
+scratch/
+scripts/ai-workflow/.state/

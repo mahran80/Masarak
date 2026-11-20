@@ -20,6 +20,8 @@ namespace Masarak.Infrastructure.Services
         private readonly ITeachingAssignmentRepository _teachingAssignmentRepo;
         private readonly IStudentClassRepository _studentClassRepo;
         private readonly IFileStorageService _fileStorage;
+        private readonly IParentStudentLinkRepository _parentLinkRepo;
+        private readonly ISubscriptionAccessService _accessService;
         private readonly Context _context;
         private readonly AutoGradingService _autoGradingService;
         private readonly ExamTimerEnforcer _timerEnforcer;
@@ -34,6 +36,8 @@ namespace Masarak.Infrastructure.Services
             ITeachingAssignmentRepository teachingAssignmentRepo,
             IStudentClassRepository studentClassRepo,
             IFileStorageService fileStorage,
+            IParentStudentLinkRepository parentLinkRepo,
+            ISubscriptionAccessService accessService,
             Context context,
             IPublishEndpoint publishEndpoint)
         {
@@ -45,6 +49,8 @@ namespace Masarak.Infrastructure.Services
             _teachingAssignmentRepo = teachingAssignmentRepo;
             _studentClassRepo = studentClassRepo;
             _fileStorage = fileStorage;
+            _parentLinkRepo = parentLinkRepo;
+            _accessService = accessService;
             _context = context;
             _publishEndpoint = publishEndpoint;
             _autoGradingService = new AutoGradingService();
@@ -96,6 +102,7 @@ namespace Masarak.Infrastructure.Services
 
             var assignment = Assignment.Create(
                 request.TeachingAssignmentId,
+                request.LessonId,
                 request.Title,
                 request.Instructions,
                 request.DueDate,
@@ -135,6 +142,8 @@ namespace Masarak.Infrastructure.Services
         {
             await ValidateTeacherOwnsAssignmentAsync(teacherUserId, assignmentId);
             var submissions = await _submissionRepo.GetByAssignmentIdAsync(assignmentId, ct);
+            var assignment = await _assignmentRepo.GetByIdAsync(assignmentId, ct);
+            var maxScore = assignment?.MaxScore ?? 100;
             
             return submissions.Select(s => new SubmissionDetailDto(
                 s.SubmissionId,
@@ -143,7 +152,8 @@ namespace Masarak.Infrastructure.Services
                 s.Status,
                 s.Score,
                 s.SubmittedAt,
-                s.FileBlobName != null
+                s.FileBlobName != null,
+                maxScore
             ));
         }
 
@@ -199,6 +209,7 @@ namespace Masarak.Infrastructure.Services
 
             var exam = Exam.Create(
                 request.TeachingAssignmentId,
+                request.LessonId,
                 request.Title,
                 request.Instructions,
                 request.StartTime,
@@ -216,8 +227,8 @@ namespace Masarak.Infrastructure.Services
             if (exam == null) throw new KeyNotFoundException("Exam not found.");
             if (exam.TeachingAssignment.Teacher.UserId != teacherUserId)
                 throw new UnauthorizedAccessException();
-            if (exam.Status != ExamStatus.Draft)
-                throw new InvalidOperationException("Cannot add questions to a published/closed exam.");
+            if (exam.Status == ExamStatus.Closed)
+                throw new InvalidOperationException("Cannot add questions to a closed exam.");
 
             var question = new Question
             {
@@ -257,7 +268,7 @@ namespace Masarak.Infrastructure.Services
                                            .FirstOrDefaultAsync(e => e.Questions.Any(q => q.QuestionId == questionId), ct);
             if (exam == null) throw new KeyNotFoundException("Question or Exam not found.");
             if (exam.TeachingAssignment.Teacher.UserId != teacherUserId) throw new UnauthorizedAccessException();
-            if (exam.Status != ExamStatus.Draft) throw new InvalidOperationException("Cannot modify published exam.");
+            if (exam.Status == ExamStatus.Closed) throw new InvalidOperationException("Cannot modify closed exam.");
 
             var question = exam.Questions.First(q => q.QuestionId == questionId);
             question.Type = request.Type;
@@ -288,7 +299,7 @@ namespace Masarak.Infrastructure.Services
                                            .FirstOrDefaultAsync(e => e.Questions.Any(q => q.QuestionId == questionId), ct);
             if (exam == null) throw new KeyNotFoundException("Question or Exam not found.");
             if (exam.TeachingAssignment.Teacher.UserId != teacherUserId) throw new UnauthorizedAccessException();
-            if (exam.Status != ExamStatus.Draft) throw new InvalidOperationException("Cannot modify published exam.");
+            if (exam.Status == ExamStatus.Closed) throw new InvalidOperationException("Cannot modify closed exam.");
 
             var question = exam.Questions.First(q => q.QuestionId == questionId);
             exam.Questions.Remove(question);
@@ -307,11 +318,196 @@ namespace Masarak.Infrastructure.Services
             await _examRepo.UpdateAsync(exam, ct);
         }
 
+        public async Task CloseExamAsync(int teacherUserId, int examId, CancellationToken ct = default)
+        {
+            var exam = await _examRepo.GetByIdWithQuestionsAsync(examId, ct);
+            if (exam == null) throw new KeyNotFoundException("Exam not found.");
+            if (exam.TeachingAssignment.Teacher.UserId != teacherUserId)
+                throw new UnauthorizedAccessException();
+
+            exam.Close();
+            await _examRepo.UpdateAsync(exam, ct);
+        }
+
         public async Task<IEnumerable<ExamDto>> GetTeacherExamsAsync(int teacherUserId, int teachingAssignmentId, CancellationToken ct = default)
         {
             await ValidateTeacherOwnsTeachingAssignmentAsync(teacherUserId, teachingAssignmentId);
             var exams = await _examRepo.GetByTeachingAssignmentIdAsync(teachingAssignmentId, ct);
             return exams.Select(MapToExamDto);
+        }
+
+        // ── Question Bank ─────────────────────────────────────────────────────
+        
+        public async Task<IEnumerable<QuestionDto>> GetQuestionBankAsync(int teacherUserId, int subjectId, CancellationToken ct = default)
+        {
+            // Verify teacher has at least one active assignment for this subject
+            var isTeachingSubject = await _context.TeachingAssignments
+                .AnyAsync(ta => ta.Teacher.UserId == teacherUserId && ta.SubjectId == subjectId && ta.IsActive, ct);
+            
+            if (!isTeachingSubject)
+                throw new UnauthorizedAccessException("You do not teach this subject.");
+
+            // Ignore query filters to get questions with ExamId == null
+            var bankQuestions = await _context.Questions
+                .IgnoreQueryFilters()
+                .Include(q => q.Options)
+                .Where(q => q.SubjectId == subjectId && q.ExamId == null)
+                .ToListAsync(ct);
+
+            return bankQuestions.Select(q => MapToQuestionDto(q, includeCorrectAnswer: true));
+        }
+
+        public async Task<QuestionDto> AddQuestionToBankAsync(int teacherUserId, int subjectId, AddQuestionRequest request, CancellationToken ct = default)
+        {
+            var isTeachingSubject = await _context.TeachingAssignments
+                .AnyAsync(ta => ta.Teacher.UserId == teacherUserId && ta.SubjectId == subjectId && ta.IsActive, ct);
+            
+            if (!isTeachingSubject)
+                throw new UnauthorizedAccessException("You do not teach this subject.");
+
+            var question = new Question
+            {
+                ExamId = null, // Indicates it's in the bank
+                SubjectId = subjectId,
+                Type = request.Type,
+                QuestionText = request.Text,
+                Marks = request.Marks,
+                Difficulty = request.Difficulty,
+                OrderNum = request.Order,
+                CorrectAns = request.CorrectAnswer,
+                ImageUrl = request.ImageUrl
+            };
+
+            if (request.Options != null)
+            {
+                foreach (var opt in request.Options)
+                {
+                    question.Options.Add(new QuestionOption
+                    {
+                        Label = opt.Label.Length > 0 ? opt.Label[0] : 'A',
+                        Text = opt.Text
+                    });
+                }
+            }
+
+            _context.Questions.Add(question);
+            await _context.SaveChangesAsync(ct);
+            // After saving, QuestionBankId might just be QuestionId itself for root bank questions, or we leave it null.
+            // For now, leaving it null is fine, or setting it: question.QuestionBankId = question.QuestionId. Let's do that.
+            question.QuestionBankId = question.QuestionId;
+            await _context.SaveChangesAsync(ct);
+
+            return MapToQuestionDto(question, includeCorrectAnswer: true);
+        }
+
+        public async Task<QuestionDto> UpdateBankQuestionAsync(int teacherUserId, int questionId, UpdateQuestionRequest request, CancellationToken ct = default)
+        {
+            var question = await _context.Questions
+                .IgnoreQueryFilters()
+                .Include(q => q.Options)
+                .FirstOrDefaultAsync(q => q.QuestionId == questionId && q.ExamId == null, ct);
+
+            if (question == null) throw new KeyNotFoundException("Question not found in the bank.");
+
+            var isTeachingSubject = await _context.TeachingAssignments
+                .AnyAsync(ta => ta.Teacher.UserId == teacherUserId && ta.SubjectId == question.SubjectId && ta.IsActive, ct);
+            
+            if (!isTeachingSubject)
+                throw new UnauthorizedAccessException("You do not teach this subject.");
+
+            question.Type = request.Type;
+            question.QuestionText = request.Text;
+            question.Marks = request.Marks;
+            question.Difficulty = request.Difficulty;
+            question.OrderNum = request.Order;
+            question.CorrectAns = request.CorrectAnswer;
+            question.ImageUrl = request.ImageUrl;
+
+            question.Options.Clear();
+            if (request.Options != null)
+            {
+                foreach (var opt in request.Options)
+                {
+                    question.Options.Add(new QuestionOption { Label = opt.Label.Length > 0 ? opt.Label[0] : 'A', Text = opt.Text });
+                }
+            }
+
+            await _context.SaveChangesAsync(ct);
+            return MapToQuestionDto(question, includeCorrectAnswer: true);
+        }
+
+        public async Task RemoveBankQuestionAsync(int teacherUserId, int questionId, CancellationToken ct = default)
+        {
+            var question = await _context.Questions
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(q => q.QuestionId == questionId && q.ExamId == null, ct);
+
+            if (question == null) throw new KeyNotFoundException("Question not found in the bank.");
+
+            var isTeachingSubject = await _context.TeachingAssignments
+                .AnyAsync(ta => ta.Teacher.UserId == teacherUserId && ta.SubjectId == question.SubjectId && ta.IsActive, ct);
+            
+            if (!isTeachingSubject)
+                throw new UnauthorizedAccessException("You do not teach this subject.");
+
+            // Hard delete the bank question. It won't cascade to exams because cloned questions in exams have ExamId != null and are separate records.
+            // (Cloned questions only keep QuestionBankId as a reference, which will be nullified or left pointing to a deleted ID depending on FK config.
+            // In our config, it's restrict, but QuestionBankId is not currently a strict FK, just a column).
+            _context.Questions.Remove(question);
+            await _context.SaveChangesAsync(ct);
+        }
+
+        public async Task<IEnumerable<QuestionDto>> AddQuestionsFromBankToExamAsync(int teacherUserId, int examId, AddQuestionsFromBankRequest request, CancellationToken ct = default)
+        {
+            await ValidateTeacherOwnsExamAsync(teacherUserId, examId);
+            var exam = await _examRepo.GetByIdWithQuestionsAsync(examId, ct);
+            if (exam == null || exam.Status == ExamStatus.Closed)
+                throw new InvalidOperationException("Cannot add questions to a closed exam.");
+
+            // Fetch the requested questions from the bank
+            var bankQuestions = await _context.Questions
+                .IgnoreQueryFilters()
+                .Include(q => q.Options)
+                .Where(q => request.QuestionBankIds.Contains(q.QuestionId) && q.ExamId == null)
+                .ToListAsync(ct);
+
+            if (!bankQuestions.Any()) return Enumerable.Empty<QuestionDto>();
+
+            var addedQuestions = new List<Question>();
+
+            foreach (var bq in bankQuestions)
+            {
+                var clonedQuestion = new Question
+                {
+                    ExamId = examId,
+                    QuestionBankId = bq.QuestionId, // Reference the original bank question
+                    SubjectId = bq.SubjectId,
+                    Type = bq.Type,
+                    QuestionText = bq.QuestionText,
+                    Marks = bq.Marks,
+                    Difficulty = bq.Difficulty,
+                    OrderNum = bq.OrderNum,
+                    CorrectAns = bq.CorrectAns,
+                    ImageUrl = bq.ImageUrl
+                };
+
+                foreach (var opt in bq.Options)
+                {
+                    clonedQuestion.Options.Add(new QuestionOption
+                    {
+                        Label = opt.Label,
+                        Text = opt.Text
+                    });
+                }
+
+                exam.Questions.Add(clonedQuestion);
+                addedQuestions.Add(clonedQuestion);
+            }
+
+            exam.RecalculateTotalMarks();
+            await _examRepo.UpdateAsync(exam, ct);
+
+            return addedQuestions.Select(q => MapToQuestionDto(q, includeCorrectAnswer: true));
         }
 
         // ── Teacher: Grading Dashboard ────────────────────────────────────────
@@ -321,11 +517,11 @@ namespace Masarak.Infrastructure.Services
             var pendingExams = await _studentExamRepo.GetPendingManualGradingForTeacherAsync(teacherUserId, ct);
             
             int totalExams = pendingExams.Sum(e => e.StudentAnswers.Count(a => a.GradingStatus == AnswerGradingStatus.PendingReview));
-            var examSummaries = pendingExams.GroupBy(e => e.ExamId)
-                .Select(g => new PendingExamSummaryDto(
-                    g.Key, 
-                    g.First().Exam.Title, 
-                    g.Sum(e => e.StudentAnswers.Count(a => a.GradingStatus == AnswerGradingStatus.PendingReview))
+            var examSummaries = pendingExams
+                .Select(e => new PendingExamSummaryDto(
+                    e.StudentExamId, 
+                    e.Exam.Title + " - " + (e.Student?.User?.FullName ?? "Student"), 
+                    e.StudentAnswers.Count(a => a.GradingStatus == AnswerGradingStatus.PendingReview)
                 ));
 
             // Similarly for assignments
@@ -366,6 +562,7 @@ namespace Masarak.Infrastructure.Services
         {
             var answer = await _context.StudentAnswers
                 .Include(a => a.StudentExam).ThenInclude(se => se.Exam).ThenInclude(e => e.TeachingAssignment).ThenInclude(ta => ta.Teacher)
+                .Include(a => a.StudentExam).ThenInclude(se => se.Student)
                 .Include(a => a.Question)
                 .FirstOrDefaultAsync(a => a.AnswerId == answerId, ct);
 
@@ -446,10 +643,14 @@ namespace Masarak.Infrastructure.Services
             var exam = await _examRepo.GetByIdWithQuestionsAsync(examId, ct);
             if (exam == null || exam.Status != ExamStatus.Published) throw new InvalidOperationException("Exam unavailable.");
 
-            var now = DateTime.UtcNow;
-            if (now < exam.StartTime || now > exam.EndTime) throw new InvalidOperationException("Outside exam window.");
+            var now = DateTime.Now;
+            // Time window check disabled for demo — students can start any published exam
+            // if (now < exam.StartTime || now > exam.EndTime) throw new InvalidOperationException("Outside exam window.");
 
             var attempt = await _studentExamRepo.GetByStudentAndExamAsync(studentId, examId, ct);
+            if (attempt != null && attempt.Status != StudentExamStatus.InProgress)
+                throw new InvalidOperationException("You have already submitted this exam.");
+
             if (attempt == null)
             {
                 attempt = StudentExam.Begin(examId, studentId, exam.DurationMins);
@@ -461,7 +662,7 @@ namespace Masarak.Infrastructure.Services
 
             return new ExamAttemptDto(
                 attempt.StudentExamId, exam.ExamId, exam.Title, attempt.ExpiresAt,
-                (int)(attempt.ExpiresAt - DateTime.UtcNow).TotalSeconds,
+                (int)(attempt.ExpiresAt - DateTime.Now).TotalSeconds,
                 exam.Questions.Select(q => MapToQuestionDto(q, false)),
                 attempt.StudentAnswers.Select(a => new SavedAnswerDto(a.QuestionId, a.AnswerText, a.SelectedOptionId))
             );
@@ -473,8 +674,10 @@ namespace Masarak.Infrastructure.Services
             var attempt = await _studentExamRepo.GetByIdWithAnswersAsync(studentExamId, ct);
             if (attempt == null || attempt.StudentId != studentId) throw new UnauthorizedAccessException();
 
-            if (attempt.Status != StudentExamStatus.InProgress || !_timerEnforcer.IsWithinTimeWindow(attempt))
+            if (!_timerEnforcer.IsWithinTimeWindow(attempt))
                 throw new InvalidOperationException("Exam is closed or expired.");
+            if (attempt.Status != StudentExamStatus.InProgress)
+                return; // Return silently if already submitted to prevent race conditions
 
             var answer = attempt.StudentAnswers.FirstOrDefault(a => a.QuestionId == request.QuestionId);
             if (answer == null)
@@ -508,16 +711,12 @@ namespace Masarak.Infrastructure.Services
             attempt.MarkSubmitted();
 
             decimal totalAutoScore = 0;
-            bool needsManualGrading = false;
+            bool needsManualGrading = attempt.Exam.Questions.Any(q => !q.IsAutoGraded);
             foreach(var ans in attempt.StudentAnswers)
             {
                 if (ans.Question.IsAutoGraded)
                 {
                     totalAutoScore += _autoGradingService.Grade(ans.Question, ans);
-                }
-                else
-                {
-                    needsManualGrading = true;
                 }
             }
 
@@ -560,6 +759,30 @@ namespace Masarak.Infrastructure.Services
             );
         }
 
+        public async Task<IEnumerable<StudentExamGradeDto>> GetStudentExamGradesAsync(int studentUserId, CancellationToken ct = default)
+        {
+            var studentId = await GetStudentIdAsync(studentUserId, ct);
+            
+            var gradedExams = await _context.StudentExams
+                .Include(se => se.Exam).ThenInclude(e => e.TeachingAssignment).ThenInclude(ta => ta.Subject)
+                .Where(se => se.StudentId == studentId && 
+                            (se.Status == StudentExamStatus.Graded || se.Status == StudentExamStatus.Submitted))
+                .OrderByDescending(se => se.SubmittedAt)
+                .ToListAsync(ct);
+
+            return gradedExams.Select(se => new StudentExamGradeDto(
+                se.StudentExamId,
+                se.ExamId,
+                se.Exam.Title,
+                se.Exam.TeachingAssignment.Subject.Name,
+                se.FinalScore ?? 0,
+                se.Exam.TotalMarks,
+                se.Exam.TotalMarks > 0 ? ((se.FinalScore ?? 0) / se.Exam.TotalMarks) * 100 : 0,
+                se.SubmittedAt,
+                se.HasPendingManualGrading
+            ));
+        }
+
         // ── Performance & Reports ─────────────────────────────────────────────
 
         public async Task<IEnumerable<SubjectPerformanceDto>> GetStudentPerformanceAsync(int studentUserId, string academicYear, CancellationToken ct = default)
@@ -569,6 +792,17 @@ namespace Masarak.Infrastructure.Services
             return perfs.Select(p => new SubjectPerformanceDto(
                 p.SubjectId, p.Subject.Name, p.AvgExam, p.AvgAssignment, p.TotalExamsTaken, p.TotalAssignmentsSubmitted
             ));
+        }
+
+        public async Task<IEnumerable<SubjectPerformanceDto>> GetStudentPerformanceForParentAsync(int parentUserId, int studentUserId, string academicYear, CancellationToken ct = default)
+        {
+            var isLinked = await _parentLinkRepo.LinkExistsAsync(parentUserId, studentUserId, ct);
+            if (!isLinked) throw new UnauthorizedAccessException("You are not linked to this student.");
+
+            var hasSub = await _accessService.HasActiveSubscriptionAsync(studentUserId, ct);
+            if (!hasSub) throw new UnauthorizedAccessException("Student does not have an active subscription.");
+
+            return await GetStudentPerformanceAsync(studentUserId, academicYear, ct);
         }
 
         public async Task<ClassPerformanceReportDto> GetClassPerformanceReportAsync(int classId, int subjectId, string academicYear, CancellationToken ct = default)

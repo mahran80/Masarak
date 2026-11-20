@@ -1,0 +1,226 @@
+<div class="space-y-6 font-sans text-slate-800" dir="rtl">
+  <app-breadcrumb [items]="[
+    { label: 'لوحة المدرس', route: '/dashboard/teacher' },
+    { label: 'التقييمات', route: '/dashboard/teacher/assessment/grading' },
+    { label: 'إنشاء اختبار' }
+  ]"></app-breadcrumb>
+  <div class="flex items-center justify-between">
+    <div class="flex flex-col gap-1">
+      <h1 class="text-2xl font-black text-slate-900">إنشاء اختبار جديد</h1>
+      <p class="text-xs font-bold text-slate-400">إعداد اختبار وتحديد الأسئلة الخاصة به.</p>
+    </div>
+  </div>
+
+  <div class="flex items-center gap-4 py-4">
+    <div class="flex items-center gap-2" [class.text-[#4F8CD4]]="currentStep() === 1" [class.text-slate-400]="currentStep() !== 1">
+      <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm" 
+           [class.bg-[#4F8CD4]]="currentStep() === 1" [class.text-white]="currentStep() === 1"
+           [class.bg-slate-100]="currentStep() !== 1">1</div>
+      <span class="font-bold text-sm">بيانات الاختبار</span>
+    </div>
+    <div class="h-[2px] w-12 bg-slate-200"></div>
+    <div class="flex items-center gap-2" [class.text-[#4F8CD4]]="currentStep() === 2" [class.text-slate-400]="currentStep() !== 2">
+      <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm" 
+           [class.bg-[#4F8CD4]]="currentStep() === 2" [class.text-white]="currentStep() === 2"
+           [class.bg-slate-100]="currentStep() !== 2">2</div>
+      <span class="font-bold text-sm">إضافة الأسئلة</span>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="bg-rose-50 text-rose-600 p-4 rounded-xl text-sm font-bold border border-rose-100">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  @if (currentStep() === 1) {
+    <form [formGroup]="examForm" (ngSubmit)="onSaveMeta()" class="bg-white rounded-[24px] p-8 shadow-xs border border-slate-100 space-y-6 max-w-3xl">
+      <div class="space-y-2">
+        <label class="block text-sm font-bold text-slate-700">المقرر الدراسي <span class="text-rose-500">*</span></label>
+        <select formControlName="teachingAssignmentId"
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+          @for (ta of teachingAssignments(); track ta.id) {
+            <option [value]="ta.id">{{ ta.subjectName }} - {{ ta.className }}</option>
+          }
+        </select>
+        @if (examForm.get('teachingAssignmentId')?.touched && examForm.get('teachingAssignmentId')?.invalid) {
+          <p class="text-xs text-rose-500 font-bold mt-1">المقرر الدراسي مطلوب.</p>
+        }
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-sm font-bold text-slate-700">الدرس (اختياري)</label>
+        <select formControlName="lessonId"
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+          <option value="">-- بدون درس / مادة عامة --</option>
+          @for (lesson of lessons(); track lesson.lessonId) {
+            <option [value]="lesson.lessonId">{{ lesson.title }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-sm font-bold text-slate-700">عنوان الاختبار <span class="text-rose-500">*</span></label>
+        <input type="text" formControlName="title" placeholder="مثال: اختبار منتصف الفصل - العلوم"
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-sm font-bold text-slate-700">التعليمات</label>
+        <textarea formControlName="instructions" rows="3" placeholder="تعليمات الاختبار للطلاب..."
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="space-y-2">
+          <label class="block text-sm font-bold text-slate-700">وقت البدء <span class="text-rose-500">*</span></label>
+          <input type="datetime-local" formControlName="startTime"
+            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+        </div>
+        <div class="space-y-2">
+          <label class="block text-sm font-bold text-slate-700">وقت الانتهاء <span class="text-rose-500">*</span></label>
+          <input type="datetime-local" formControlName="endTime"
+            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-sm font-bold text-slate-700">مدة الاختبار (بالدقائق) <span class="text-rose-500">*</span></label>
+        <input type="number" formControlName="durationMinutes" placeholder="60" min="1" max="600"
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+      </div>
+
+      <div class="pt-4 flex justify-end">
+        <button type="submit" [disabled]="isSubmitting()"
+          class="bg-[#4F8CD4] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-8 py-3 rounded-xl text-sm transition-all shadow-md">
+          {{ isSubmitting() ? 'جاري الحفظ...' : 'التالي' }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (currentStep() === 2) {
+    <div class="bg-white rounded-[24px] p-8 shadow-xs border border-slate-100 space-y-6">
+      
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-black text-slate-900">أسئلة الاختبار ({{ questions().length }})</h3>
+        <div class="flex gap-2">
+          <button type="button" (click)="openQuestionBank()"
+            class="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold px-4 py-2 rounded-xl text-sm transition-all border border-indigo-100">
+            <app-icon name="book-open" size="1.2em"></app-icon> استيراد من بنك الأسئلة
+          </button>
+          <button type="button" (click)="openAddQuestion()"
+            class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold px-4 py-2 rounded-xl text-sm transition-all border border-emerald-100">
+            <app-icon name="plus" size="1.2em"></app-icon> إضافة سؤال
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        @for (q of questions(); track q.questionId) {
+          <div class="border border-slate-200 rounded-xl p-4 flex items-start justify-between bg-slate-50">
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded-md">{{ q.type }}</span>
+                <span class="text-slate-500 text-xs font-bold">{{ q.marks }} درجات</span>
+              </div>
+              <p class="font-bold text-slate-800 text-sm">{{ q.text }}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button (click)="openEditQuestion(q)" class="text-blue-500 hover:text-blue-700 text-sm font-bold">تعديل</button>
+              <button (click)="deleteQuestion(q.questionId)" class="text-rose-500 hover:text-rose-700 text-sm font-bold">حذف</button>
+            </div>
+          </div>
+        } @empty {
+          <div class="text-center py-12 border-2 border-dashed border-slate-200 rounded-xl">
+            <p class="text-slate-400 font-bold">لم يتم إضافة أي أسئلة بعد.</p>
+          </div>
+        }
+      </div>
+
+      <div class="pt-6 flex items-center justify-between border-t border-slate-100">
+        <button type="button" (click)="currentStep.set(1)"
+          class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-6 py-3 rounded-xl text-sm transition-all">
+          السابق
+        </button>
+        <button type="button" (click)="onPublishExam()" [disabled]="isSubmitting() || questions().length === 0"
+          class="bg-[#4F8CD4] hover:bg-blue-600 disabled:opacity-50 text-white font-bold px-8 py-3 rounded-xl text-sm transition-all shadow-md">
+          {{ isSubmitting() ? 'جاري النشر...' : 'نشر الاختبار' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (showQuestionEditor()) {
+    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
+        <app-question-editor 
+          [examId]="createdExam()!.examId" 
+          [questionToEdit]="selectedQuestionForEdit()"
+          (saved)="onQuestionSaved($event)"
+          (cancelled)="closeQuestionEditor()">
+        </app-question-editor>
+      </div>
+    </div>
+  }
+  @if (showQuestionBank()) {
+    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-xl font-black text-slate-900">بنك الأسئلة</h2>
+          <button (click)="closeQuestionBank()" class="text-slate-400 hover:text-slate-600 transition-colors">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        
+        <div class="p-6 overflow-y-auto flex-1 space-y-4">
+          @if (isFetchingBank()) {
+            <div class="text-center py-12">
+              <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-[#4F8CD4] mx-auto"></div>
+              <p class="text-slate-500 font-bold mt-4">جاري تحميل الأسئلة...</p>
+            </div>
+          } @else {
+            @for (q of bankQuestions(); track q.questionId) {
+              <div class="border rounded-xl p-4 flex items-start gap-4 transition-all"
+                   [class.border-blue-500]="selectedBankQuestionIds().includes(q.questionId)"
+                   [class.bg-blue-50]="selectedBankQuestionIds().includes(q.questionId)"
+                   [class.border-slate-200]="!selectedBankQuestionIds().includes(q.questionId)"
+                   (click)="toggleBankQuestionSelection(q.questionId)"
+                   class="cursor-pointer hover:border-blue-300">
+                <div class="mt-1">
+                  <input type="checkbox" 
+                         [checked]="selectedBankQuestionIds().includes(q.questionId)"
+                         (change)="toggleBankQuestionSelection(q.questionId); $event.stopPropagation()"
+                         class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                </div>
+                <div class="flex-1">
+                  <div class="flex items-center gap-2 mb-2">
+                    <span class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-1 rounded-md">{{ q.type }}</span>
+                    <span class="bg-amber-100 text-amber-700 text-xs font-bold px-2 py-1 rounded-md">{{ q.difficulty }}</span>
+                    <span class="text-slate-500 text-xs font-bold">{{ q.marks }} درجات</span>
+                  </div>
+                  <p class="font-bold text-slate-800 text-sm">{{ q.text }}</p>
+                </div>
+              </div>
+            } @empty {
+              <div class="text-center py-12 border-2 border-dashed border-slate-200 rounded-xl">
+                <p class="text-slate-400 font-bold">لا توجد أسئلة في بنك أسئلة هذا المقرر.</p>
+              </div>
+            }
+          }
+        </div>
+        
+        <div class="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 rounded-b-3xl">
+          <button (click)="closeQuestionBank()" class="px-6 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-200 transition-colors">
+            إلغاء
+          </button>
+          <button (click)="importSelectedQuestions()" 
+                  [disabled]="selectedBankQuestionIds().length === 0 || isSubmitting()"
+                  class="bg-[#4F8CD4] text-white px-6 py-2 rounded-xl font-bold hover:bg-blue-600 disabled:opacity-50 transition-colors shadow-sm">
+            استيراد ({{ selectedBankQuestionIds().length }})
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -4,6 +4,7 @@ using Masarak.Application.DTOs;
 using Masarak.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Masarak.API.Controllers
 {
@@ -24,6 +25,33 @@ namespace Masarak.API.Controllers
             _academicService = academicService;
         }
 
+  // ── Teachers ──────────────────────────────────────────────────────────
+
+        [HttpGet("teachers")]
+        [ProducesResponseType(typeof(IEnumerable<TeacherDto>), 200)]
+        public async Task<IActionResult> GetTeachers(
+            [FromServices] IAdminUserService adminUserService, 
+            CancellationToken ct)
+        {
+            var teachers = await adminUserService.GetAllTeachersAsync(ct);
+            return Ok(teachers);
+        }
+
+        [HttpGet("teachers/{id}/specializations")]
+        [ProducesResponseType(typeof(IEnumerable<SubjectDto>), 200)]
+        public async Task<IActionResult> GetTeacherSpecializations(int id, CancellationToken ct)
+        {
+            var specializations = await _academicService.GetTeacherSpecializationsAsync(id, ct);
+            return Ok(specializations);
+        }
+
+        [HttpPut("teachers/{id}/specializations")]
+        public async Task<IActionResult> UpdateTeacherSpecializations(int id, [FromBody] UpdateTeacherSpecializationRequest request, CancellationToken ct)
+        {
+            await _academicService.UpdateTeacherSpecializationAsync(id, request, ct);
+            return NoContent();
+        }
+        
         // ── Grades ──────────────────────────────────────────────────────────
 
         [HttpGet("grades")]
@@ -39,7 +67,7 @@ namespace Masarak.API.Controllers
         public async Task<IActionResult> CreateGrade([FromBody] CreateGradeRequest request, CancellationToken ct)
         {
             var grade = await _academicService.CreateGradeAsync(request, ct);
-            return CreatedAtAction(nameof(GetAllGrades), new { }, grade);
+            return Ok(grade);
         }
 
         [HttpPut("grades/{id}")]
@@ -55,12 +83,25 @@ namespace Masarak.API.Controllers
         }
 
         // ── Subjects ────────────────────────────────────────────────────────
+        [HttpGet("categories")]
+        public async Task<IActionResult> GetAllSubjectCategories(CancellationToken ct)
+        {
+            var categories = await _academicService.GetAllSubjectCategoriesAsync(ct);
+            return Ok(categories);
+        }
 
         [HttpGet("grades/{gradeId}/subjects")]
         [ProducesResponseType(typeof(IEnumerable<SubjectDto>), 200)]
         public async Task<IActionResult> GetSubjectsByGrade(int gradeId, CancellationToken ct)
         {
             var subjects = await _academicService.GetSubjectsByGradeAsync(gradeId, ct);
+            return Ok(subjects);
+        }
+
+        [HttpGet("subjects")]
+        public async Task<IActionResult> GetAllSubjects(CancellationToken ct)
+        {
+            var subjects = await _academicService.GetAllSubjectsAsync(ct);
             return Ok(subjects);
         }
 
@@ -171,22 +212,30 @@ namespace Masarak.API.Controllers
         {
             try
             {
-                var enrollment = await _academicService.EnrollStudentAsync(request, ct);
-                return Created("", enrollment);
+                var dto = await _academicService.EnrollStudentAsync(request, ct);
+                return Created("", dto);
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
             catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
+            catch (Exception ex) { return StatusCode(500, new { message = ex.Message }); }
         }
 
         [HttpDelete("enrollments/{id}")]
-        public async Task<IActionResult> UnenrollStudent(int id, CancellationToken ct)
+        public async Task<IActionResult> UnenrollStudent(int id, [FromServices] Masarak.Infrastructure.Persistence.Context db, CancellationToken ct)
         {
             try
             {
-                await _academicService.UnenrollStudentAsync(id, ct);
+                // id here is the StudentClassId (from StudentInClassDto.StudentClassId).
+                var enrollment = await db.StudentClasses.FirstOrDefaultAsync(sc => sc.StudentClassId == id && sc.IsActive, ct);
+
+                if (enrollment == null) return NotFound(new { message = $"Active enrollment with ID {id} not found." });
+
+                enrollment.IsActive = false;
+                
+                await db.SaveChangesAsync(ct);
                 return NoContent();
             }
-            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (Exception ex) { return Conflict(new { message = ex.Message }); }
         }
     }
 }

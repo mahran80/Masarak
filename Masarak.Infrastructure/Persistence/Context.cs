@@ -27,7 +27,11 @@ namespace Masarak.Infrastructure.Persistence
         public DbSet<Grade>              Grades              { get; set; }
         public DbSet<Class>              Classes             { get; set; }
         public DbSet<StudentClass>       StudentClasses      { get; set; }
-        public DbSet<Subject>            Subjects            { get; set; }
+        public DbSet<StudentClassSubject> StudentClassSubjects { get; set; }
+        public DbSet<SubjectCategory>     SubjectCategories   { get; set; }
+        public DbSet<Subject>             Subjects            { get; set; }
+        public DbSet<TeacherSubject>     TeacherSubjects     { get; set; }
+        public DbSet<SubscriptionSubject> SubscriptionSubjects { get; set; }
         public DbSet<TeachingAssignment> TeachingAssignments { get; set; }
         public DbSet<Session>            Sessions            { get; set; }
         public DbSet<Attendance>         Attendances         { get; set; }
@@ -55,6 +59,9 @@ namespace Masarak.Infrastructure.Persistence
         public DbSet<ChatRoom>    ChatRooms    { get; set; }
         public DbSet<ChatMessage> ChatMessages { get; set; }
 
+        // ── Lessons Phase DbSets ← NEW ──────────────────────────────────────────────
+        public DbSet<Lesson> Lessons { get; set; }
+
         // ── Phase 5 DbSets ← NEW ──────────────────────────────────────────────
         public DbSet<PerformanceAlert>           PerformanceAlerts  { get; set; }
         public DbSet<AiPromptTemplate>           AiPromptTemplates  { get; set; }
@@ -73,7 +80,7 @@ namespace Masarak.Infrastructure.Persistence
             {
                 // Fallback for EF tooling — real connection string comes from DI/appsettings
                 optionsBuilder.UseSqlServer(
-                     @"Data Source=.;Initial Catalog=EduPlatform;Integrated Security=True;TrustServerCertificate=True");
+                      @"Data Source=.;Initial Catalog=EduPlatform;Integrated Security=True;TrustServerCertificate=True");
             }
         }
 
@@ -117,6 +124,9 @@ namespace Masarak.Infrastructure.Persistence
                 e.Property(x => x.FailedLoginCount).HasDefaultValue(0);
                 e.Property(x => x.LockoutEnd).IsRequired(false);
 
+                // ── Profile feature columns ──────────────────────────────────
+                e.Property(x => x.AvatarUrl).HasMaxLength(500);
+
                 // ── Phase 1 additions ← Subscription phase ─────────────────
                 e.Property(x => x.StudentLinkageCode).HasMaxLength(8);
                 e.HasIndex(x => x.StudentLinkageCode)
@@ -141,6 +151,8 @@ namespace Masarak.Infrastructure.Persistence
                 e.Property(x => x.StudentId).ValueGeneratedOnAdd();
                 e.Property(x => x.EnrollmentDate).IsRequired();
                 e.Property(x => x.AcademicStatus).HasMaxLength(50).HasDefaultValue("Active").IsRequired();
+                e.Property(x => x.Bio).HasColumnType("nvarchar(max)");
+                e.Property(x => x.Headline).HasMaxLength(150);
                 e.HasIndex(x => x.UserId).IsUnique().HasDatabaseName("UX_students_UserId");
 
                 e.HasOne(x => x.User)
@@ -181,6 +193,8 @@ namespace Masarak.Infrastructure.Persistence
                 e.ToTable("parents");
                 e.HasKey(x => x.ParentId);
                 e.Property(x => x.ParentId).ValueGeneratedOnAdd();
+                e.Property(x => x.Bio).HasColumnType("nvarchar(max)");
+                e.Property(x => x.Headline).HasMaxLength(150);
                 e.HasIndex(x => x.UserId).IsUnique().HasDatabaseName("UX_parents_UserId");
 
                 e.HasOne(x => x.User)
@@ -291,6 +305,11 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany(g => g.Subjects)
                  .HasForeignKey(x => x.GradeId)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Category)
+                 .WithMany(c => c.Subjects)
+                 .HasForeignKey(x => x.SubjectCategoryId)
+                 .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ═══════════════════════════════════════════════════════════════════
@@ -304,7 +323,7 @@ namespace Masarak.Infrastructure.Persistence
                 e.Property(x => x.AcademicYear).IsRequired();
                 e.Property(x => x.IsActive).HasDefaultValue(true);
                 e.Property(x => x.CreatedAt).HasDefaultValueSql("GETDATE()");
-                e.HasIndex(x => new { x.TeacherId, x.SubjectId, x.ClassId, x.AcademicYear })
+                e.HasIndex(x => new { x.SubjectId, x.ClassId, x.AcademicYear })
                  .IsUnique().HasDatabaseName("UX_teaching_assignments_unique");
 
                 e.HasOne(x => x.Teacher)
@@ -342,6 +361,7 @@ namespace Masarak.Infrastructure.Persistence
                 e.HasIndex(x => new { x.ClassId, x.ScheduledAt }).HasDatabaseName("IX_sessions_Class_ScheduledAt");
                 e.HasIndex(x => new { x.AssignmentId, x.ScheduledAt }).HasDatabaseName("IX_sessions_Assignment_ScheduledAt");
                 e.HasIndex(x => new { x.Status, x.ScheduledAt }).HasDatabaseName("IX_sessions_Status_ScheduledAt");
+                e.HasIndex(x => x.SeriesId).HasDatabaseName("IX_sessions_SeriesId");
 
                 e.HasOne(x => x.TeachingAssignment)
                  .WithMany(ta => ta.Sessions)
@@ -399,6 +419,11 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany(ta => ta.Assignments)
                  .HasForeignKey(x => x.AssignmentRef)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Lesson)
+                 .WithMany(l => l.Assignments)
+                 .HasForeignKey(x => x.LessonId)
+                 .OnDelete(DeleteBehavior.SetNull);
             });
 
             // ═══════════════════════════════════════════════════════════════════
@@ -455,6 +480,11 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany(ta => ta.Exams)
                  .HasForeignKey(x => x.AssignmentId)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Lesson)
+                 .WithMany(l => l.Exams)
+                 .HasForeignKey(x => x.LessonId)
+                 .OnDelete(DeleteBehavior.SetNull);
             });
 
             // ═══════════════════════════════════════════════════════════════════
@@ -721,7 +751,6 @@ namespace Masarak.Infrastructure.Persistence
                 e.Property(x => x.MaxSubjects).HasDefaultValue(-1);
                 e.Property(x => x.HasAi).HasDefaultValue(false);
                 e.Property(x => x.HasLiveClass).HasDefaultValue(true);
-                e.Property(x => x.HasRecordings).HasDefaultValue(true);
                 e.Property(x => x.IsActive).HasDefaultValue(true);
             });
 
@@ -867,6 +896,34 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany()
                  .HasForeignKey(x => x.SessionId)
                  .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Lesson)
+                 .WithMany(l => l.ContentItems)
+                 .HasForeignKey(x => x.LessonId)
+                 .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // ═══════════════════════════════════════════════════════════════════
+            // 27b. LESSONS  ← NEW
+            // ═══════════════════════════════════════════════════════════════════
+            modelBuilder.Entity<Lesson>(e =>
+            {
+                e.ToTable("lessons");
+                e.HasKey(x => x.LessonId);
+                e.Property(x => x.LessonId).ValueGeneratedOnAdd();
+                e.Property(x => x.Title).HasMaxLength(255).IsRequired();
+                e.Property(x => x.Description).HasColumnType("nvarchar(max)");
+                e.Property(x => x.OrderNum).IsRequired();
+                e.Property(x => x.IsPublished).HasDefaultValue(false);
+                e.Property(x => x.CreatedAt).HasDefaultValueSql("GETDATE()");
+                
+                e.HasIndex(x => new { x.TeachingAssignmentId, x.OrderNum })
+                 .HasDatabaseName("IX_lessons_TA_Order");
+
+                e.HasOne(x => x.TeachingAssignment)
+                 .WithMany(ta => ta.Lessons)
+                 .HasForeignKey(x => x.TeachingAssignmentId)
+                 .OnDelete(DeleteBehavior.Restrict);
             });
 
             // ═══════════════════════════════════════════════════════════════════
@@ -915,6 +972,65 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany()
                  .HasForeignKey(x => x.SenderUserId)
                  .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ═══════════════════════════════════════════════════════════════════
+            // 30. NEW ENTITIES (Phase 7 Refactoring)
+            // ═══════════════════════════════════════════════════════════════════
+            modelBuilder.Entity<SubjectCategory>(e =>
+            {
+                e.ToTable("subject_categories");
+                e.HasKey(x => x.SubjectCategoryId);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+                e.Property(x => x.NameAr).HasMaxLength(100);
+            });
+
+            modelBuilder.Entity<TeacherSubject>(e =>
+            {
+                e.ToTable("teacher_subjects");
+                e.HasKey(x => new { x.TeacherId, x.SubjectCategoryId });
+
+                e.HasOne(x => x.Teacher)
+                 .WithMany(t => t.TeacherSubjects)
+                 .HasForeignKey(x => x.TeacherId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasOne(x => x.SubjectCategory)
+                 .WithMany(s => s.TeacherSubjects)
+                 .HasForeignKey(x => x.SubjectCategoryId)
+                 .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SubscriptionSubject>(e =>
+            {
+                e.ToTable("subscription_subjects");
+                e.HasKey(x => new { x.SubscriptionId, x.SubjectId });
+
+                e.HasOne(x => x.Subscription)
+                 .WithMany(s => s.SubscriptionSubjects)
+                 .HasForeignKey(x => x.SubscriptionId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasOne(x => x.Subject)
+                 .WithMany(s => s.SubscriptionSubjects)
+                 .HasForeignKey(x => x.SubjectId)
+                 .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<StudentClassSubject>(e =>
+            {
+                e.ToTable("student_class_subjects");
+                e.HasKey(x => new { x.StudentClassId, x.SubjectId });
+
+                e.HasOne(x => x.StudentClass)
+                 .WithMany(sc => sc.StudentClassSubjects)
+                 .HasForeignKey(x => x.StudentClassId)
+                 .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasOne(x => x.Subject)
+                 .WithMany(s => s.StudentClassSubjects)
+                 .HasForeignKey(x => x.SubjectId)
+                 .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

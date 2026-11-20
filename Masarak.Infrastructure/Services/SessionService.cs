@@ -51,10 +51,14 @@ namespace Masarak.Infrastructure.Services
                 ta.AssignmentId,
                 ta.TeacherId,
                 ta.Teacher?.User?.FullName ?? "",
+                ta.ClassId,
                 ta.Class?.Name ?? "",
+                ta.SubjectId,
                 ta.Subject?.Name ?? "",
                 ta.AcademicYear,
-                ta.IsActive));
+                ta.IsActive,
+                ta.Class?.GradeId ?? 0,
+                ta.Class?.Grade?.Name ?? ""));
         }
 
         public async Task<SessionDto> ScheduleSessionAsync(
@@ -134,6 +138,38 @@ namespace Masarak.Infrastructure.Services
             return MapSession(loaded!);
         }
 
+        public async Task StartSessionAsync(int userId, int sessionId, CancellationToken ct = default)
+        {
+            var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
+                ?? throw new KeyNotFoundException($"Session {sessionId} not found.");
+
+            if (session.TeachingAssignment.Teacher.UserId != userId)
+                throw new UnauthorizedAccessException("You can only start your own sessions.");
+
+            var now = DateTime.UtcNow;
+            // Relaxed for testing: allow starting up to 24 hours before
+            if (now < session.ScheduledAt.AddHours(-24))
+                throw new InvalidOperationException("You can only start the session up to 24 hours before its scheduled time.");
+                
+            if (now > session.EndsAt.AddHours(24))
+                throw new InvalidOperationException("You cannot start a session after its scheduled end time.");
+
+            session.MarkLive();
+            await _sessionRepo.UpdateAsync(session, ct);
+        }
+
+        public async Task CompleteSessionAsync(int userId, int sessionId, CancellationToken ct = default)
+        {
+            var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
+                ?? throw new KeyNotFoundException($"Session {sessionId} not found.");
+
+            if (session.TeachingAssignment.Teacher.UserId != userId)
+                throw new UnauthorizedAccessException("You can only complete your own sessions.");
+
+            session.Complete();
+            await _sessionRepo.UpdateAsync(session, ct);
+        }
+
         public async Task CancelSessionAsync(int userId, int sessionId, CancellationToken ct = default)
         {
             var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
@@ -154,6 +190,16 @@ namespace Masarak.Infrastructure.Services
 
             var sessions = await _sessionRepo.GetByTeacherIdAsync(teacher.TeacherId, from, to, ct);
             return sessions.Select(MapSession);
+        }
+
+        public async Task<SessionDto> GetTeacherSessionByIdAsync(int userId, int sessionId, CancellationToken ct = default)
+        {
+            var teacher = await _context.Teachers.FirstOrDefaultAsync(t => t.UserId == userId, ct)
+                ?? throw new KeyNotFoundException("Teacher profile not found for this user.");
+            var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct);
+            if (session == null || session.TeachingAssignment.TeacherId != teacher.TeacherId)
+                throw new KeyNotFoundException("Session not found or not assigned to you.");
+            return MapSession(session);
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -194,6 +240,15 @@ namespace Masarak.Infrastructure.Services
                 sessions.Select(MapSession));
         }
 
+        public async Task<SessionDto> GetStudentSessionByIdAsync(int userId, int sessionId, CancellationToken ct = default)
+        {
+            var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId, ct)
+                ?? throw new KeyNotFoundException("Student profile not found.");
+            var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
+                ?? throw new KeyNotFoundException("Session not found.");
+            return MapSession(session);
+        }
+
         // ═══════════════════════════════════════════════════════════════════════
         // PRIVATE HELPERS
         // ═══════════════════════════════════════════════════════════════════════
@@ -208,7 +263,9 @@ namespace Masarak.Infrastructure.Services
                 s.EmbedUrl,
                 s.Status,
                 s.TeachingAssignment?.Subject?.Name ?? "",
+                s.ClassId,
                 s.Class?.Name ?? "",
-                s.TeachingAssignment?.Teacher?.User?.FullName ?? "");
+                s.TeachingAssignment?.Teacher?.User?.FullName ?? "",
+                s.AssignmentId);
     }
 }

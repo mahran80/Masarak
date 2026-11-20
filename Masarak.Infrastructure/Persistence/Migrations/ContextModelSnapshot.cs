@@ -184,6 +184,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Property<string>("Instructions")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("LessonId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("MaxScore")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(6,2)")
@@ -204,6 +207,8 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.HasKey("AssignmentId");
 
                     b.HasIndex("AssignmentRef");
+
+                    b.HasIndex("LessonId");
 
                     b.ToTable("assignments", (string)null);
                 });
@@ -391,6 +396,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<int?>("LessonId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ResourceUrl")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -418,6 +426,8 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("ContentItemId");
+
+                    b.HasIndex("LessonId");
 
                     b.HasIndex("SessionId");
 
@@ -459,6 +469,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Property<string>("Instructions")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("LessonId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("MaxScore")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(6,2)")
@@ -485,6 +498,8 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0m);
 
                     b.HasKey("ExamId");
+
+                    b.HasIndex("LessonId");
 
                     b.HasIndex("AssignmentId", "StartTime");
 
@@ -532,6 +547,46 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_grades_Order");
 
                     b.ToTable("grades", (string)null);
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.Lesson", b =>
+                {
+                    b.Property<int>("LessonId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("LessonId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETDATE()");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsPublished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("OrderNum")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeachingAssignmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("LessonId");
+
+                    b.HasIndex("TeachingAssignmentId", "OrderNum")
+                        .HasDatabaseName("IX_lessons_TA_Order");
+
+                    b.ToTable("lessons", (string)null);
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.Notification", b =>
@@ -600,6 +655,13 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ParentId"));
+
+                    b.Property<string>("Bio")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Headline")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -806,11 +868,6 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false);
 
                     b.Property<bool>("HasLiveClass")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
-
-                    b.Property<bool>("HasRecordings")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
@@ -1049,6 +1106,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("ScheduledAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("SeriesId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1060,6 +1120,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(255)");
 
                     b.HasKey("SessionId");
+
+                    b.HasIndex("SeriesId")
+                        .HasDatabaseName("IX_sessions_SeriesId");
 
                     b.HasIndex("AssignmentId", "ScheduledAt")
                         .HasDatabaseName("IX_sessions_Assignment_ScheduledAt");
@@ -1088,11 +1151,18 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(50)")
                         .HasDefaultValue("Active");
 
+                    b.Property<string>("Bio")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("EnrollmentDate")
                         .HasColumnType("datetime2");
 
                     b.Property<int>("GradeId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Headline")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
@@ -1186,6 +1256,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETDATE()");
 
+                    b.Property<int>("EnrollmentType")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1203,6 +1276,21 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_student_classes_Student_Year");
 
                     b.ToTable("student_classes", (string)null);
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.StudentClassSubject", b =>
+                {
+                    b.Property<int>("StudentClassId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.HasKey("StudentClassId", "SubjectId");
+
+                    b.HasIndex("SubjectId");
+
+                    b.ToTable("student_class_subjects", (string)null);
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.StudentExam", b =>
@@ -1368,6 +1456,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int>("SubjectCategoryId")
+                        .HasColumnType("int");
+
                     b.HasKey("SubjectId");
 
                     b.HasIndex("Code")
@@ -1376,7 +1467,34 @@ namespace Masarak.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GradeId");
 
+                    b.HasIndex("SubjectCategoryId");
+
                     b.ToTable("subjects", (string)null);
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.SubjectCategory", b =>
+                {
+                    b.Property<int>("SubjectCategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SubjectCategoryId"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("SubjectCategoryId");
+
+                    b.ToTable("subject_categories", (string)null);
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.Submission", b =>
@@ -1511,6 +1629,21 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.ToTable("subscriptions", (string)null);
                 });
 
+            modelBuilder.Entity("Masarak.Domain.Entities.SubscriptionSubject", b =>
+                {
+                    b.Property<int>("SubscriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SubscriptionId", "SubjectId");
+
+                    b.HasIndex("SubjectId");
+
+                    b.ToTable("subscription_subjects", (string)null);
+                });
+
             modelBuilder.Entity("Masarak.Domain.Entities.Teacher", b =>
                 {
                     b.Property<int>("TeacherId")
@@ -1539,6 +1672,21 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_teachers_UserId");
 
                     b.ToTable("teachers", (string)null);
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.TeacherSubject", b =>
+                {
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubjectCategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TeacherId", "SubjectCategoryId");
+
+                    b.HasIndex("SubjectCategoryId");
+
+                    b.ToTable("teacher_subjects", (string)null);
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.TeachingAssignment", b =>
@@ -1575,9 +1723,9 @@ namespace Masarak.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ClassId");
 
-                    b.HasIndex("SubjectId");
+                    b.HasIndex("TeacherId");
 
-                    b.HasIndex("TeacherId", "SubjectId", "ClassId", "AcademicYear")
+                    b.HasIndex("SubjectId", "ClassId", "AcademicYear")
                         .IsUnique()
                         .HasDatabaseName("UX_teaching_assignments_unique");
 
@@ -1591,6 +1739,10 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("UserId"));
+
+                    b.Property<string>("AvatarUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Country")
                         .HasMaxLength(100)
@@ -1693,6 +1845,13 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Masarak.Domain.Entities.Lesson", "Lesson")
+                        .WithMany("Assignments")
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Lesson");
+
                     b.Navigation("TeachingAssignment");
                 });
 
@@ -1757,6 +1916,11 @@ namespace Masarak.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Masarak.Domain.Entities.ContentItem", b =>
                 {
+                    b.HasOne("Masarak.Domain.Entities.Lesson", "Lesson")
+                        .WithMany("ContentItems")
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Masarak.Domain.Entities.Session", "Session")
                         .WithMany()
                         .HasForeignKey("SessionId")
@@ -1768,6 +1932,8 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Lesson");
+
                     b.Navigation("Session");
 
                     b.Navigation("TeachingAssignment");
@@ -1778,6 +1944,24 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.HasOne("Masarak.Domain.Entities.TeachingAssignment", "TeachingAssignment")
                         .WithMany("Exams")
                         .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Masarak.Domain.Entities.Lesson", "Lesson")
+                        .WithMany("Exams")
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Lesson");
+
+                    b.Navigation("TeachingAssignment");
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.Lesson", b =>
+                {
+                    b.HasOne("Masarak.Domain.Entities.TeachingAssignment", "TeachingAssignment")
+                        .WithMany("Lessons")
+                        .HasForeignKey("TeachingAssignmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1981,6 +2165,25 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Masarak.Domain.Entities.StudentClassSubject", b =>
+                {
+                    b.HasOne("Masarak.Domain.Entities.StudentClass", "StudentClass")
+                        .WithMany("StudentClassSubjects")
+                        .HasForeignKey("StudentClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Masarak.Domain.Entities.Subject", "Subject")
+                        .WithMany("StudentClassSubjects")
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StudentClass");
+
+                    b.Navigation("Subject");
+                });
+
             modelBuilder.Entity("Masarak.Domain.Entities.StudentExam", b =>
                 {
                     b.HasOne("Masarak.Domain.Entities.Exam", "Exam")
@@ -2027,6 +2230,14 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Masarak.Domain.Entities.SubjectCategory", "Category")
+                        .WithMany("Subjects")
+                        .HasForeignKey("SubjectCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
                     b.Navigation("Grade");
                 });
 
@@ -2068,6 +2279,25 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Masarak.Domain.Entities.SubscriptionSubject", b =>
+                {
+                    b.HasOne("Masarak.Domain.Entities.Subject", "Subject")
+                        .WithMany("SubscriptionSubjects")
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Masarak.Domain.Entities.Subscription", "Subscription")
+                        .WithMany("SubscriptionSubjects")
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Subject");
+
+                    b.Navigation("Subscription");
+                });
+
             modelBuilder.Entity("Masarak.Domain.Entities.Teacher", b =>
                 {
                     b.HasOne("Masarak.Domain.Entities.User", "User")
@@ -2077,6 +2307,25 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.TeacherSubject", b =>
+                {
+                    b.HasOne("Masarak.Domain.Entities.SubjectCategory", "SubjectCategory")
+                        .WithMany("TeacherSubjects")
+                        .HasForeignKey("SubjectCategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Masarak.Domain.Entities.Teacher", "Teacher")
+                        .WithMany("TeacherSubjects")
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SubjectCategory");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.TeachingAssignment", b =>
@@ -2152,6 +2401,15 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Navigation("Subjects");
                 });
 
+            modelBuilder.Entity("Masarak.Domain.Entities.Lesson", b =>
+                {
+                    b.Navigation("Assignments");
+
+                    b.Navigation("ContentItems");
+
+                    b.Navigation("Exams");
+                });
+
             modelBuilder.Entity("Masarak.Domain.Entities.Parent", b =>
                 {
                     b.Navigation("ParentStudents");
@@ -2192,6 +2450,11 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Navigation("Submissions");
                 });
 
+            modelBuilder.Entity("Masarak.Domain.Entities.StudentClass", b =>
+                {
+                    b.Navigation("StudentClassSubjects");
+                });
+
             modelBuilder.Entity("Masarak.Domain.Entities.StudentExam", b =>
                 {
                     b.Navigation("StudentAnswers");
@@ -2199,18 +2462,33 @@ namespace Masarak.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Masarak.Domain.Entities.Subject", b =>
                 {
+                    b.Navigation("StudentClassSubjects");
+
                     b.Navigation("StudentPerformances");
 
+                    b.Navigation("SubscriptionSubjects");
+
                     b.Navigation("TeachingAssignments");
+                });
+
+            modelBuilder.Entity("Masarak.Domain.Entities.SubjectCategory", b =>
+                {
+                    b.Navigation("Subjects");
+
+                    b.Navigation("TeacherSubjects");
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.Subscription", b =>
                 {
                     b.Navigation("Payments");
+
+                    b.Navigation("SubscriptionSubjects");
                 });
 
             modelBuilder.Entity("Masarak.Domain.Entities.Teacher", b =>
                 {
+                    b.Navigation("TeacherSubjects");
+
                     b.Navigation("TeachingAssignments");
                 });
 
@@ -2219,6 +2497,8 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Navigation("Assignments");
 
                     b.Navigation("Exams");
+
+                    b.Navigation("Lessons");
 
                     b.Navigation("Sessions");
                 });
