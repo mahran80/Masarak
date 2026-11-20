@@ -1,1 +1,62 @@
-/* No custom styles needed for the new top navigation layout */
+:host {
+  display: block;
+}
+
+.shell-root {
+  min-height: 100vh;
+  position: relative;
+  overflow-x: clip;
+}
+
+/* Ensure loading overlay never intercepts pointer events */
+:host ::ng-deep .loading-overlay,
+:host ::ng-deep app-loading-overlay {
+  pointer-events: none !important;
+}
+
+/* Desktop persistent sidebar layout and smooth width transition */
+@media (min-width: 768px) {
+  aside.tc-sidebar {
+    position: sticky !important;
+    top: 0 !important;
+    height: 100vh !important;
+    z-index: 30 !important;
+    transform: none !important;
+    transition: width 250ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+    flex-shrink: 0 !important;
+    overflow-x: hidden !important;
+  }
+
+  aside.tc-sidebar.sidebar-expanded {
+    width: 260px !important;
+  }
+
+  aside.tc-sidebar.sidebar-collapsed {
+    width: 72px !important;
+  }
+}
+
+/* Mobile responsive drawer layout and slide-in transition */
+@media (max-width: 767px) {
+  aside.tc-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    height: 100vh !important;
+    width: 260px !important;
+    min-width: 260px !important;
+    max-width: 260px !important;
+    z-index: 50 !important;
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15) !important;
+    transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+  }
+
+  aside.tc-sidebar.drawer-closed {
+    transform: translateX(105%) !important;
+  }
+
+  aside.tc-sidebar.drawer-open {
+    transform: translateX(0) !important;
+  }
+}

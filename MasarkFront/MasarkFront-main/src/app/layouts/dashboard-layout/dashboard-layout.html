@@ -1,215 +1,268 @@
-<div class="min-h-screen bg-slate-50 flex flex-col font-sans" dir="rtl" (click)="closeMenus()">
-  <!-- Top Navigation Bar -->
-  <header
-    class="h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between sticky top-0 z-50 shadow-sm"
+<div class="shell-root min-h-screen bg-slate-50 flex font-sans overflow-x-hidden" dir="rtl" (click)="closeMenus()">
+  <!-- Mobile Drawer Backdrop (z-40 covers header and main content; taps dismiss drawer) -->
+  @if (isMobileDrawerOpen()) {
+    <div
+      class="drawer-backdrop fixed inset-0 bg-black/50 z-40 md:hidden"
+      (click)="closeMobileDrawer()"
+    ></div>
+  }
+
+  <!-- Mobile Menu Toggle Button (Direct child of .shell-root at z-[60], above backdrop z-40 and drawer z-50) -->
+  <button
+    #mobileToggleBtn
+    id="mobileToggleBtn"
+    type="button"
+    (click)="toggleMobileDrawer()"
+    [attr.aria-expanded]="isMobileDrawerOpen()"
+    aria-controls="sidebarNav"
+    aria-label="القائمة الرئيسية"
+    class="md:hidden fixed top-3 right-4 z-[60] p-2 rounded-lg bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 shadow-sm border border-slate-200/60 focus:outline-none focus:ring-2 focus:ring-blue-500"
+  >
+    <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  </button>
+
+  <!-- Persistent / Responsive Navigation Sidebar (Anchored on the Right in RTL) -->
+  <aside
+    #sidebarEl
+    id="sidebarNav"
+    aria-label="قائمة التنقل الجانبية"
+    class="tc-sidebar app-sidebar bg-white border-l border-slate-200 flex flex-col shadow-sm"
+    [class.drawer-closed]="!isMobileDrawerOpen()"
+    [class.drawer-open]="isMobileDrawerOpen()"
+    [class.sidebar-expanded]="!isSidebarCollapsed()"
+    [class.sidebar-collapsed]="isSidebarCollapsed()"
+    [attr.inert]="(isMobileView() && !isMobileDrawerOpen()) ? '' : null"
+    [attr.aria-hidden]="(isMobileView() && !isMobileDrawerOpen()) ? 'true' : null"
     (click)="$event.stopPropagation()"
   >
-    <!-- Right side: Logo, Explore Dropdown & Search -->
-    <div class="flex items-center gap-4 md:gap-8">
-      <!-- Logo -->
-      <a routerLink="/" class="flex items-center gap-2">
-        <span class="text-2xl font-black text-blue-600 tracking-tight">Masarak</span>
-        <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">مسارك</span>
+    <!-- Brand Logo Header -->
+    <div class="h-16 flex items-center px-4 border-b border-slate-200 justify-between">
+      <a routerLink="/" class="sidebar-logo flex items-center gap-2" aria-label="مسارك">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-lg shadow-sm flex-shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z" />
+          </svg>
+        </div>
+        @if (!isSidebarCollapsed()) {
+          <div class="flex items-center gap-1.5">
+            <span class="text-xl font-black text-blue-600 tracking-tight">Masarak</span>
+            <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-full">مسارك</span>
+          </div>
+        }
       </a>
 
-      <!-- Explore Dropdown Removed and merged to User Profile -->
+      <!-- Mobile Close Button (Mobile drawer only) -->
+      <button
+        type="button"
+        (click)="closeMobileDrawer()"
+        aria-label="إغلاق"
+        class="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+      >
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
     </div>
 
-
-    <!-- Left side: Notification & User Menu -->
-    <div class="flex items-center gap-4">
-      <app-notification-bell></app-notification-bell>
-
-      <div class="relative">
-        <button
-          (click)="toggleUserMenu($event)"
-          aria-label="قائمة المستخدم"
-          [attr.aria-expanded]="isUserMenuOpen"
-          aria-haspopup="true"
-          class="flex items-center gap-2 focus:outline-none hover:opacity-80 transition-opacity"
+    <!-- Role Badge -->
+    @if (!isSidebarCollapsed()) {
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <span class="text-xs text-slate-400 font-medium">الدور الحالي</span>
+        <span
+          data-testid="sidebar-role-badge"
+          class="sidebar-role-badge px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/60"
         >
-          <div class="w-9 h-9 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold overflow-hidden">
-            @if (userName()?.avatarUrl) {
-              <img [src]="userName()?.avatarUrl" class="w-full h-full object-cover" (error)="onAvatarError($event)" alt="Avatar" />
-            } @else {
-              {{ userName()?.fullName?.[0] || 'U' }}
-            }
-          </div>
-        </button>
+          {{ roleBadgeText() }}
+        </span>
+      </div>
+    } @else {
+      <div class="py-2 border-b border-slate-100 flex justify-center">
+        <span
+          data-testid="sidebar-role-badge"
+          class="sidebar-role-badge px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700"
+          [title]="roleBadgeText()"
+          [attr.aria-label]="roleBadgeText()"
+        >
+          {{ roleBadgeText() }}
+        </span>
+      </div>
+    }
 
-        @if (isUserMenuOpen) {
-          <nav role="menu" aria-label="قائمة التنقل" class="absolute top-full left-0 mt-2 w-64 bg-white border border-slate-200 rounded-lg shadow-lg py-2 z-50 max-h-[80vh] overflow-y-auto">
-            <div class="px-4 py-3 border-b border-slate-100 mb-1">
-              <p class="font-bold text-slate-800 text-sm truncate">{{ userName()?.fullName ?? 'User' }}</p>
-              <p class="text-xs text-slate-500 truncate mt-0.5">{{ userRoleDisplay()?.role ?? 'User' }}</p>
-            </div>
+    <!-- Role Navigation Links -->
+    <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+      @for (item of currentNavItems(); track item.route) {
+        <a
+          [routerLink]="item.route"
+          [routerLinkActiveOptions]="item.exact ? { exact: true } : { exact: false }"
+          routerLinkActive="active bg-blue-50 text-blue-600 font-semibold border-r-4 border-blue-600"
+          [class.active]="isItemActive(item.route, item.exact)"
+          [class.bg-blue-50]="isItemActive(item.route, item.exact)"
+          [class.text-blue-600]="isItemActive(item.route, item.exact)"
+          [class.font-semibold]="isItemActive(item.route, item.exact)"
+          [class.border-r-4]="isItemActive(item.route, item.exact)"
+          [class.border-blue-600]="isItemActive(item.route, item.exact)"
+          [title]="item.label"
+          [attr.aria-label]="item.label"
+          (click)="onNavLinkClick()"
+          class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-700 hover:bg-slate-100 transition-colors"
+          [class.justify-center]="isSidebarCollapsed()"
+        >
+          <app-icon [name]="item.icon" [size]="20"></app-icon>
+          @if (!isSidebarCollapsed()) {
+            <span class="truncate">{{ item.label }}</span>
+          }
+        </a>
+      }
+    </nav>
 
-            <!-- Role-based Links (Moved from Explore Dropdown) -->
-            @if (userRole() === 'Student') {
-              <a routerLink="/plans" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="credit-card" [size]="18"></app-icon> الخطط والاشتراكات
-              </a>
-              <a routerLink="student" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="chart" [size]="18"></app-icon> لوحة التحكم للطالب
-              </a>
-              <a routerLink="student/courses" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="book" [size]="18"></app-icon> دروسي
-              </a>
-              <a routerLink="student/lessons" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="book-open" [size]="18"></app-icon> الدروس والوحدات
-              </a>
-              <a routerLink="student/library" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="archive" [size]="18"></app-icon> مكتبه الدروس
-              </a>
-              <a routerLink="student/assignments" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="clipboard-document-list" [size]="18"></app-icon> الواجبات
-              </a>
-              <a routerLink="student/exams" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="document-check" [size]="18"></app-icon> الاختبارات
-              </a>
-              <a routerLink="student/grades" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="clipboard-document-check" [size]="18"></app-icon> الدرجات
-              </a>
-              <a routerLink="student/schedule" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="calendar" [size]="18"></app-icon> الجدول الأسبوعي
-              </a>
-              <a routerLink="student/insights" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="trend-up" [size]="18"></app-icon> رؤى التعلم
-              </a>
-              <a routerLink="/dashboard/chat" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 transition-colors">
-                <app-icon name="chat" [size]="18"></app-icon> المحادثات
-              </a>
-            } @else if (userRole() === 'Teacher') {
-              <a routerLink="teacher" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="chart" [size]="18"></app-icon> لوحة المدرس
-              </a>
-              <a routerLink="teacher/courses" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="book-open" [size]="18"></app-icon> المقررات الدراسيه
-              </a>
-              <a routerLink="teacher/lessons" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="academic-cap" [size]="18"></app-icon> الدروس
-              </a>
-              <a routerLink="teacher/students" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="users" [size]="18"></app-icon> الطلاب
-              </a>
-              <a routerLink="/dashboard/teacher/assessment/assignments/create" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="clipboard-document-list" [size]="18"></app-icon> الواجبات
-              </a>
-              <a routerLink="/dashboard/teacher/exams" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="document-check" [size]="18"></app-icon> الاختبارات
-              </a>
-              <a routerLink="/dashboard/teacher/sessions" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="video" [size]="18"></app-icon> الحصص المباشرة
-              </a>
-              <div class="border-t border-slate-100 pt-2 mt-2">
-                <p class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">التقييمات</p>
-                <a routerLink="/dashboard/teacher/assessment/grading" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="check-badge" [size]="18"></app-icon> لوحة التصحيح
-                </a>
-                <a routerLink="/dashboard/teacher/assessment/assignments/create" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="plus" [size]="18"></app-icon> إنشاء واجب
-                </a>
-                <a routerLink="/dashboard/teacher/assessment/exams/create" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="pencil-square" [size]="18"></app-icon> إنشاء اختبار
-                </a>
-                <a routerLink="/dashboard/teacher/assessment/question-bank" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="folder-open" [size]="18"></app-icon> بنك الأسئلة
-                </a>
-              </div>
-              <a routerLink="/dashboard/chat" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors mt-2 border-t border-slate-100 pt-2">
-                <app-icon name="chat" [size]="18"></app-icon> المحادثات
-              </a>
-            } @else if (userRole() === 'Admin') {
-              <a routerLink="/dashboard/admin" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="chart" [size]="18"></app-icon> نظرة عامة للمدير
-              </a>
-              <a routerLink="admin/users" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="users" [size]="18"></app-icon> إدارة المستخدمين
-              </a>
-              <a routerLink="admin/teachers" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="user" [size]="18"></app-icon> دليل المعلمين
-              </a>
-              <a routerLink="admin/academic" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="building" [size]="18"></app-icon> الإدارة الأكاديمية
-              </a>
-              <a routerLink="admin/schedule" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="calendar" [size]="18"></app-icon> جدول الحصص
-              </a>
-              <a routerLink="admin/performance" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="trend-up" [size]="18"></app-icon> تقارير الأداء
-              </a>
-              <a routerLink="admin/content-moderation" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="shield" [size]="18"></app-icon> إدارة المحتوى
-              </a>
-              <a routerLink="admin/subscriptions" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="credit-card" [size]="18"></app-icon> إدارة الاشتراكات
-              </a>
-              <a routerLink="admin/plans" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="clipboard-document-list" [size]="18"></app-icon> إدارة الخطط
-              </a>
-              <div class="border-t border-slate-100 pt-2 mt-2">
-                <p class="px-4 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">الذكاء الاصطناعي</p>
-                <a routerLink="admin/platform-analytics" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="chart" [size]="18"></app-icon> تحليلات المنصة
-                </a>
-                <a routerLink="admin/prompt-editor" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                  <app-icon name="robot" [size]="18"></app-icon> قوالب الذكاء الاصطناعي
-                </a>
-              </div>
-              <a routerLink="/dashboard/chat" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors mt-2 border-t border-slate-100 pt-2">
-                <app-icon name="chat" [size]="18"></app-icon> المحادثات
-              </a>
-            } @else if (userRole() === 'Parent') {
-              <a routerLink="/dashboard/parent/subscriptions" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="credit-card" [size]="18"></app-icon> الخطط والاشتراكات
-              </a>
-              <a routerLink="parent" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="home" [size]="18"></app-icon> الرئيسية
-              </a>
-              <a routerLink="parent/children" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="family" [size]="18"></app-icon> أبنائي
-              </a>
-              <a routerLink="/dashboard/chat" routerLinkActive="bg-blue-50 text-blue-600 font-semibold" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="chat" [size]="18"></app-icon> المحادثات
-              </a>
-            }
-
-            <div class="border-t border-slate-100 mt-2 pt-2">
-              <a routerLink="/dashboard/profile" (click)="closeMenus()" class="flex items-center gap-3 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                <app-icon name="user" [size]="18"></app-icon> حسابي
-              </a>
-            </div>
-
-            <div class="border-t border-slate-100 mt-1 pt-1">
-              <button
-                type="button"
-                (click)="logout(); closeMenus()"
-                class="w-full text-right flex items-center gap-3 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 font-semibold transition-colors"
-              >
-                <app-icon name="arrow-right-on-rectangle" [size]="18"></app-icon> تسجيل الخروج
-              </button>
-            </div>
-          </nav>
+    <!-- Desktop Collapse / Expand Toggle Button -->
+    <div class="p-3 border-t border-slate-200 hidden md:block">
+      <button
+        type="button"
+        (click)="toggleSidebar()"
+        aria-label="طي الشريط الجانبي"
+        class="sidebar-toggle w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+        [class.justify-center]="isSidebarCollapsed()"
+      >
+        <svg
+          class="w-5 h-5 text-slate-500 transition-transform duration-300"
+          [class.rotate-180]="isSidebarCollapsed()"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+        </svg>
+        @if (!isSidebarCollapsed()) {
+          <span>طي القائمة</span>
         }
-      </div>
+      </button>
     </div>
-  </header>
+  </aside>
 
-  <!-- Main Content Area -->
-  <main class="flex-1 w-full max-w-[98%] mx-auto p-4 md:p-8" (click)="closeMenus()">
-    <router-outlet></router-outlet>
-  </main>
+  <!-- Main Content Column (Takes remaining space, to the Left of Sidebar in RTL) -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header -->
+    <header
+      class="h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between sticky top-0 z-20 shadow-sm"
+      (click)="$event.stopPropagation()"
+    >
+      <!-- Visual Right in RTL: Mobile Toggle Spacer & Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 md:hidden flex-shrink-0" aria-hidden="true"></div>
 
-  <!-- Footer (A-05) -->
-  <footer class="mt-auto py-5 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center gap-2">
-        <span class="font-bold text-blue-600">منصة مسارك التعليمية</span>
-        <span>&copy; {{ currentYear }} جميع الحقوق محفوظة</span>
+        <a routerLink="/" class="flex items-center gap-2 md:hidden">
+          <span class="text-xl font-black text-blue-600 tracking-tight">Masarak</span>
+          <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-full">مسارك</span>
+        </a>
       </div>
-      <div class="flex items-center gap-4 text-slate-400">
-        <span>بيئة تعليمية تفاعلية متكاملة</span>
+
+      <!-- Visual Left in RTL: Notification & User Menu -->
+      <div class="flex items-center gap-4">
+        <app-notification-bell></app-notification-bell>
+
+        <div class="relative">
+          <button
+            (click)="toggleUserMenu($event)"
+            aria-label="قائمة المستخدم"
+            [attr.aria-expanded]="isUserMenuOpen()"
+            aria-haspopup="true"
+            class="flex items-center gap-2 focus:outline-none hover:opacity-80 transition-opacity"
+          >
+            <div class="w-9 h-9 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold overflow-hidden">
+              @if (userName()?.avatarUrl) {
+                <img [src]="userName()?.avatarUrl" class="w-full h-full object-cover" (error)="onAvatarError($event)" alt="Avatar" />
+              } @else {
+                {{ userName()?.fullName?.[0] || 'U' }}
+              }
+            </div>
+          </button>
+
+          @if (isUserMenuOpen()) {
+            <nav
+              role="menu"
+              aria-label="قائمة المستخدم"
+              class="profile-dropdown absolute top-full left-0 mt-2 w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50"
+            >
+              <div class="px-4 py-3 border-b border-slate-100">
+                <p class="font-bold text-slate-800 text-sm truncate">{{ userName()?.fullName ?? 'User' }}</p>
+                <p class="text-xs text-slate-500 truncate mt-0.5">{{ userRoleDisplay()?.role ?? 'User' }}</p>
+              </div>
+
+              <div class="py-1">
+                <a
+                  routerLink="/dashboard/profile"
+                  (click)="closeMenus()"
+                  class="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <app-icon name="user" [size]="18"></app-icon>
+                  <span>حسابي</span>
+                </a>
+
+                <a
+                  routerLink="/dashboard/change-password"
+                  (click)="closeMenus()"
+                  class="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <app-icon name="lock" [size]="18"></app-icon>
+                  <span>تغيير كلمة المرور</span>
+                </a>
+              </div>
+
+              <div class="border-t border-slate-100 py-1">
+                <button
+                  type="button"
+                  (click)="logout(); closeMenus()"
+                  class="w-full text-right flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 font-semibold transition-colors"
+                >
+                  <app-icon name="arrow-right-on-rectangle" [size]="18"></app-icon>
+                  <span>تسجيل الخروج</span>
+                </button>
+              </div>
+            </nav>
+          }
+        </div>
       </div>
+    </header>
+
+    <!-- Breadcrumb Bar -->
+    <div class="bg-white border-b border-slate-200 px-4 md:px-8 py-2.5">
+      <nav aria-label="مسار التصفح" class="breadcrumb flex items-center text-xs text-slate-500">
+        <ol class="flex items-center gap-1.5 list-none m-0 p-0">
+          @for (item of breadcrumbs(); track item.label; let last = $last) {
+            <li class="flex items-center gap-1.5">
+              @if (!last && item.url) {
+                <a [routerLink]="item.url" class="text-slate-500 hover:text-blue-600 transition-colors">
+                  {{ item.label }}
+                </a>
+                <span class="text-slate-400">/</span>
+              } @else {
+                <span class="text-slate-800 font-semibold" aria-current="page">{{ item.label }}</span>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
     </div>
-  </footer>
+
+    <!-- Main Content Outlet -->
+    <main class="flex-1 w-full max-w-[98%] mx-auto p-4 md:p-8" (click)="closeMenus()">
+      <router-outlet></router-outlet>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-auto py-5 border-t border-slate-200 bg-white text-center text-xs text-slate-500">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-blue-600">منصة مسارك التعليمية</span>
+          <span>&copy; {{ currentYear }} جميع الحقوق محفوظة</span>
+        </div>
+        <div class="flex items-center gap-4 text-slate-400">
+          <span>بيئة تعليمية تفاعلية متكاملة</span>
+        </div>
+      </div>
+    </footer>
+  </div>
 </div>
