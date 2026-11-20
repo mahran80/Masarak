@@ -26,3 +26,9 @@ Masarak.API/wwwroot/uploads/*
 1-trace.network
 scratch/
 scripts/ai-workflow/.state/
+
+# Generated test outputs & CLI reports
+report.json
+newman_cli_output.txt
+Postman/newman/
+Postman/*_Report.html

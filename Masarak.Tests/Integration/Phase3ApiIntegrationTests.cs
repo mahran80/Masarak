@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Masarak.Application.DTOs;
 using Masarak.Domain.Enums;
@@ -22,8 +26,29 @@ namespace Masarak.Tests.Integration
         {
             _factory = factory.WithWebHostBuilder(builder =>
             {
-                // Here we could swap out DB for InMemory if needed,
-                // but by default WebApplicationFactory uses the Startup/Program configuration.
+                builder.UseSetting("JwtSettings:SecretKey", "Phase3TestSecureSigningKey_Minimum_32Bytes_Long_2026_Ok!");
+                builder.UseSetting("JwtSettings:Issuer", "MasarakTestServer");
+                builder.UseSetting("JwtSettings:Audience", "MasarakTestClient");
+
+                builder.ConfigureServices(services =>
+                {
+                    var efDescriptors = services.Where(d =>
+                        (d.ServiceType.Namespace != null && d.ServiceType.Namespace.StartsWith("Microsoft.EntityFrameworkCore")) ||
+                        (d.ImplementationType?.Namespace != null && d.ImplementationType.Namespace.StartsWith("Microsoft.EntityFrameworkCore")) ||
+                        d.ServiceType == typeof(DbContextOptions<Context>) ||
+                        d.ServiceType == typeof(DbContextOptions) ||
+                        d.ServiceType == typeof(Context)).ToList();
+
+                    foreach (var descriptor in efDescriptors)
+                    {
+                        services.Remove(descriptor);
+                    }
+
+                    services.AddDbContext<Context>(options =>
+                    {
+                        options.UseInMemoryDatabase("Phase3TestDb");
+                    });
+                });
             });
 
             _client = _factory.CreateClient();
@@ -71,7 +96,7 @@ namespace Masarak.Tests.Integration
             // Prove the structure
             var jsonStr = await content.ReadAsStringAsync();
             Assert.Contains("Integration Test Exam", jsonStr);
-            Assert.Contains("DurationMinutes", jsonStr);
+            Assert.Contains("durationMinutes", jsonStr, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

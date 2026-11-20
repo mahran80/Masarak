@@ -4,6 +4,8 @@ using Masarak.Domain.Enums;
 using Masarak.Application.Interfaces;
 using Masarak.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Masarak.Infrastructure.Persistence.Seeders
 {
@@ -20,24 +22,66 @@ namespace Masarak.Infrastructure.Persistence.Seeders
             Console.WriteLine("[Seeder] Roles verified.");
         }
 
-        public static async Task SeedAdminUserAsync(Context db, IPasswordService passwordService)
+        public static async Task SeedAdminUserAsync(
+            Context db,
+            IPasswordService passwordService,
+            IConfiguration? config = null,
+            IHostEnvironment? env = null)
         {
-            const string adminEmail = "admin@masarak.com";
-            if (await db.Users.AnyAsync(u => u.Email == adminEmail))
-            { Console.WriteLine("[Seeder] Admin exists. Skipped."); return; }
-
+            // 1. Mandatory Admin Access Preservation: Check if ANY administrator already exists
             var adminRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == AppRoles.Admin)
                 ?? throw new InvalidOperationException("[Seeder] Admin role missing.");
 
+            var adminExists = await db.Users.AnyAsync(u => u.RoleId == adminRole.RoleId);
+            if (adminExists)
+            {
+                Console.WriteLine("[Seeder] Administrator account verified in database. Skipping provisioning.");
+                return;
+            }
+
+            // 2. Fresh Database: Resolve initial administrator configuration
+            var configuredEmail = config?["InitialAdmin:Email"]?.Trim().ToLowerInvariant();
+            var configuredPassword = config?["InitialAdmin:Password"]?.Trim();
+            var configuredName = config?["InitialAdmin:FullName"]?.Trim() ?? "System Administrator";
+
+            var isProduction = env?.IsProduction() ?? false;
+
+            // 3. Reject hardcoded default / placeholder / weak passwords
+            var isPlaceholderOrWeak = string.IsNullOrWhiteSpace(configuredPassword) ||
+                                      configuredPassword == "Admin@12345!" ||
+                                      configuredPassword.Contains("REPLACE_", StringComparison.OrdinalIgnoreCase) ||
+                                      configuredPassword.Length < 12;
+
+            if (isPlaceholderOrWeak)
+            {
+                if (isProduction)
+                {
+                    Console.WriteLine("[Seeder] CRITICAL: Production environment with fresh database. Initial administrator must be provisioned via secure runtime configuration (InitialAdmin:Password >= 12 chars). Default account creation aborted.");
+                    return;
+                }
+                else
+                {
+                    Console.WriteLine("[Seeder] Notice: No secure InitialAdmin:Password configured. Set via .NET User Secrets ('dotnet user-secrets set \"InitialAdmin:Password\" \"<secure-password>\"') to provision initial administrator.");
+                    return;
+                }
+            }
+
+            var adminEmail = !string.IsNullOrEmpty(configuredEmail) ? configuredEmail : "admin@masarak.com";
+
             db.Users.Add(new User
             {
-                RoleId = adminRole.RoleId, FullName = "System Administrator",
-                Email = adminEmail, PasswordHash = passwordService.HashPassword("Admin@12345!"),
-                Country = "EG", CreatedAt = DateTime.UtcNow,
-                IsActive = true, EmailConfirmed = true, FailedLoginCount = 0
+                RoleId = adminRole.RoleId,
+                FullName = configuredName,
+                Email = adminEmail,
+                PasswordHash = passwordService.HashPassword(configuredPassword!),
+                Country = "EG",
+                CreatedAt = DateTime.UtcNow,
+                IsActive = true,
+                EmailConfirmed = true,
+                FailedLoginCount = 0
             });
             await db.SaveChangesAsync();
-            Console.WriteLine("[Seeder] Admin created: admin@masarak.com / Admin@12345!  ← CHANGE THIS");
+            Console.WriteLine($"[Seeder] Initial administrator provisioned successfully for: {adminEmail}.");
         }
 
         /// <summary>

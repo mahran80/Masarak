@@ -111,11 +111,18 @@ using (var scope = app.Services.CreateScope())
 {
     var db  = scope.ServiceProvider.GetRequiredService<Context>();
     var pwd = scope.ServiceProvider.GetRequiredService<IPasswordService>();
-    await db.Database.MigrateAsync();          // apply pending migrations
+    if (db.Database.IsRelational())
+    {
+        await db.Database.MigrateAsync();          // apply pending migrations
+    }
+    else
+    {
+        await db.Database.EnsureCreatedAsync();
+    }
     
     // Core Seeders
     await DatabaseSeeder.SeedRolesAsync(db);
-    await DatabaseSeeder.SeedAdminUserAsync(db, pwd);
+    await DatabaseSeeder.SeedAdminUserAsync(db, pwd, app.Configuration, app.Environment);
     await DatabaseSeeder.SeedPlansAsync(db);
     await DatabaseSeeder.SeedChatRoomsAsync(db);
     await DatabaseSeeder.SeedAiPromptTemplatesAsync(db);

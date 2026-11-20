@@ -246,6 +246,25 @@ namespace Masarak.Infrastructure.Services
                 ?? throw new KeyNotFoundException("Student profile not found.");
             var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
                 ?? throw new KeyNotFoundException("Session not found.");
+
+            // SEC-01C: Enforce student class enrollment and active subject subscription check
+            var isEnrolled = await _context.StudentClasses
+                .AnyAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
+
+            if (!isEnrolled && session.TeachingAssignment != null)
+            {
+                isEnrolled = await _context.Subscriptions
+                    .AnyAsync(sub => sub.UserId == userId &&
+                                     sub.Status == SubscriptionStatus.Active &&
+                                     sub.EndDate >= DateTime.UtcNow &&
+                                     sub.SubscriptionSubjects.Any(ss => ss.SubjectId == session.TeachingAssignment.SubjectId), ct);
+            }
+
+            if (!isEnrolled)
+            {
+                throw new UnauthorizedAccessException("Forbidden: Student is not enrolled in the class or subject for this session.");
+            }
+
             return MapSession(session);
         }
 

@@ -21,6 +21,9 @@ namespace Masarak.API.Extensions
             var jwtSettings = jwtSection.Get<JwtSettings>()
                 ?? throw new InvalidOperationException("JwtSettings not configured.");
 
+            // SEC-01B: Fail-fast cryptographic validation of JWT signing key
+            ValidateJwtSecretKey(jwtSettings.SecretKey);
+
             var key = Encoding.UTF8.GetBytes(jwtSettings.SecretKey);
 
             services
@@ -264,6 +267,42 @@ namespace Masarak.API.Extensions
             services.AddScoped<INotificationPushService, Masarak.API.Services.SignalRNotificationPushService>();
 
             return services;
+        }
+
+        /// <summary>
+        /// SEC-01B: Validates that the configured JWT signing secret meets minimum cryptographic entropy
+        /// and does not match any known placeholder or default string.
+        /// </summary>
+        public static void ValidateJwtSecretKey(string? secretKey)
+        {
+            if (string.IsNullOrWhiteSpace(secretKey))
+            {
+                throw new InvalidOperationException(
+                    "CRITICAL SECURITY CONFIGURATION ERROR: JwtSettings:SecretKey is missing or empty.");
+            }
+
+            var keyBytes = Encoding.UTF8.GetBytes(secretKey);
+            if (keyBytes.Length < 32)
+            {
+                throw new InvalidOperationException(
+                    $"CRITICAL SECURITY CONFIGURATION ERROR: JwtSettings:SecretKey provides insufficient cryptographic entropy ({keyBytes.Length} bytes). " +
+                    "Minimum required length for HMAC-SHA256 signing keys is 32 bytes (256 bits).");
+            }
+
+            var isPlaceholder = secretKey.Contains("REPLACE_", StringComparison.OrdinalIgnoreCase)
+                || secretKey.Contains("TODO", StringComparison.OrdinalIgnoreCase)
+                || secretKey.Contains("CHANGEME", StringComparison.OrdinalIgnoreCase)
+                || secretKey.Contains("YOUR_SECRET_KEY", StringComparison.OrdinalIgnoreCase)
+                || secretKey.Contains("YOUR_KEY", StringComparison.OrdinalIgnoreCase)
+                || secretKey.Equals("12345678901234567890123456789012", StringComparison.OrdinalIgnoreCase);
+
+            if (isPlaceholder)
+            {
+                throw new InvalidOperationException(
+                    "CRITICAL SECURITY CONFIGURATION ERROR: JwtSettings:SecretKey is configured with an insecure placeholder or well-known default string. " +
+                    "A cryptographically random 256-bit secret key must be supplied via environment variable 'JwtSettings__SecretKey' " +
+                    "or local .NET User Secrets ('dotnet user-secrets set \"JwtSettings:SecretKey\" \"<key>\"').");
+            }
         }
     }
 }

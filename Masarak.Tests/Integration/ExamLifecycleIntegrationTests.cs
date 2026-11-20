@@ -44,10 +44,13 @@ namespace Masarak.Tests.Integration
             // We use Mocks for the related cross-domain repositories if we want, or just concrete since we have InMemory DB.
             var taRepo = new Mock<ITeachingAssignmentRepository>();
             var scRepo = new Mock<IStudentClassRepository>();
+            var parentLinkRepo = new Mock<IParentStudentLinkRepository>();
+            var accessService = new Mock<ISubscriptionAccessService>();
 
             _assessmentService = new AssessmentService(
                 assignmentRepo, examRepo, studentExamRepo, submissionRepo,
                 perfRepo, taRepo.Object, scRepo.Object, _mockFileStorage.Object,
+                parentLinkRepo.Object, accessService.Object,
                 _context, _mockPublishEndpoint.Object
             );
         }
@@ -63,7 +66,7 @@ namespace Masarak.Tests.Integration
             var teacherUser = new User { UserId = 2, RoleId = 2, FullName = "Teacher One", Email = "t@a.com", PasswordHash = "x" };
             var teacher = new Teacher { TeacherId = 20, UserId = 2 };
 
-            var subject = new Subject { SubjectId = 30, Name = "Math" };
+            var subject = new Subject { SubjectId = 30, Name = "Math", Code = "MATH101" };
             var @class = new Class { ClassId = 40, Name = "10A" };
 
             var teachingAssignment = new TeachingAssignment { AssignmentId = 50, TeacherId = 20, SubjectId = 30, ClassId = 40, IsActive = true, Teacher = teacher };
