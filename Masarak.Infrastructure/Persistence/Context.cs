@@ -67,6 +67,9 @@ namespace Masarak.Infrastructure.Persistence
         public DbSet<AiPromptTemplate>           AiPromptTemplates  { get; set; }
         public DbSet<AnalyticsDashboardSnapshot> AnalyticsSnapshots { get; set; }
 
+        // ── ENR-01 Hybrid Enrollment DbSets ← NEW ─────────────────────────────
+        public DbSet<HybridEnrollmentRequest>    HybridEnrollmentRequests { get; set; }
+
         // ── Constructors ──────────────────────────────────────────────────────
         /// <summary>For ASP.NET Core dependency injection.</summary>
         public Context(DbContextOptions<Context> options) : base(options) { }
@@ -1031,6 +1034,84 @@ namespace Masarak.Infrastructure.Persistence
                  .WithMany(s => s.StudentClassSubjects)
                  .HasForeignKey(x => x.SubjectId)
                  .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // ═══════════════════════════════════════════════════════════════════
+            // ENR-01. HYBRID ENROLLMENT REQUEST
+            // ═══════════════════════════════════════════════════════════════════
+            modelBuilder.Entity<HybridEnrollmentRequest>(e =>
+            {
+                e.ToTable("hybrid_enrollment_requests");
+                e.HasKey(x => x.RequestId);
+                e.Property(x => x.RequestId).ValueGeneratedNever();
+                e.Property(x => x.SubjectIdsJson).IsRequired();
+                e.Property(x => x.State).HasConversion<string>().HasMaxLength(50).IsRequired();
+                e.Property(x => x.ReasonCode).HasMaxLength(100);
+                e.Property(x => x.DecisionReason).HasMaxLength(500);
+                e.Property(x => x.StripeSessionId).HasMaxLength(200);
+                e.Property(x => x.LastStripeEventId).HasMaxLength(200);
+                e.Property(x => x.StripeCheckoutUrl).HasMaxLength(2048);
+                e.Property(x => x.Currency).HasMaxLength(10);
+                e.Property(x => x.Version).IsRowVersion();
+
+                e.HasOne(x => x.Student)
+                 .WithMany()
+                 .HasForeignKey(x => x.StudentId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.RequestedByUser)
+                 .WithMany()
+                 .HasForeignKey(x => x.RequestedByUserId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Plan)
+                 .WithMany()
+                 .HasForeignKey(x => x.PlanId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.PreferredClass)
+                 .WithMany()
+                 .HasForeignKey(x => x.PreferredClassId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Class)
+                 .WithMany()
+                 .HasForeignKey(x => x.ClassId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Subscription)
+                 .WithMany()
+                 .HasForeignKey(x => x.SubscriptionId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Payment)
+                 .WithMany()
+                 .HasForeignKey(x => x.PaymentId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.DecidedByAdminUser)
+                 .WithMany()
+                 .HasForeignKey(x => x.DecidedByAdminUserId)
+                 .OnDelete(DeleteBehavior.Restrict);
+
+                // Indexes
+                e.HasIndex(x => new { x.StudentId, x.AcademicYear })
+                 .IsUnique()
+                 .HasFilter("[IsOpen] = 1")
+                 .HasDatabaseName("UX_hybrid_enrollment_requests_Student_Year_Open");
+
+                e.HasIndex(x => x.SubscriptionId)
+                 .IsUnique()
+                 .HasFilter("[SubscriptionId] IS NOT NULL")
+                 .HasDatabaseName("UX_hybrid_enrollment_requests_SubscriptionId");
+
+                e.HasIndex(x => x.StripeSessionId)
+                 .IsUnique()
+                 .HasFilter("[StripeSessionId] IS NOT NULL")
+                 .HasDatabaseName("UX_hybrid_enrollment_requests_StripeSessionId");
+
+                e.HasIndex(x => new { x.ClassId, x.ConsumesSeat, x.State })
+                 .HasDatabaseName("IX_hybrid_enrollment_requests_Class_ConsumesSeat_State");
             });
         }
     }

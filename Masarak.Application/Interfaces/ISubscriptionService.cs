@@ -12,7 +12,14 @@ namespace Masarak.Application.Interfaces
         // ── Checkout ─────────────────────────────────────────────────────────
         Task<CheckoutResult> InitiateCheckoutAsync(int userId, InitiateCheckoutRequest request, CancellationToken ct = default);
         Task<bool> VerifyCheckoutSessionAsync(string sessionId, CancellationToken ct = default);
+        Task<bool> VerifyCheckoutSessionAsync(int callerUserId, string sessionId, CancellationToken ct = default);
         Task HandleStripeWebhookAsync(string payload, string signature, CancellationToken ct = default);
+
+        // ── ENR-01 Hybrid Enrollment ──────────────────────────────────────────
+        Task<CheckoutOptionsDto> GetCheckoutOptionsAsync(int userId, int? planId, int? childStudentId, List<int>? subjectIds, DateTime? weekStart, CancellationToken ct = default);
+        Task<HybridVerifyResult> VerifyHybridCheckoutAsync(int userId, string sessionId, CancellationToken ct = default);
+        Task<PagedResult<HybridEnrollmentAdminDto>> GetHybridEnrollmentsAsync(int? gradeId, int? academicYear, HybridEnrollmentState? status, int page, int pageSize, CancellationToken ct = default);
+        Task<HybridEnrollmentAdminDto> ResolveAdminReviewAsync(int adminUserId, ResolveHybridEnrollmentRequest request, CancellationToken ct = default);
 
         // ── Admin ────────────────────────────────────────────────────────────
         Task<SubscriptionDto> AdminActivateAsync(int adminId, AdminActivateRequest request, CancellationToken ct = default);

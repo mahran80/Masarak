@@ -1,0 +1,444 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "description": "Authoritative routing registry mapping Masarak specialist engineering roles to execution lanes, engines, model policies, tool permissions, and acceptance gates.",
+  "orchestrationAuthority": {
+    "coordinator": "Gemini Chat (Antigravity)",
+    "architectAndReviewer": "Codex CLI",
+    "implementer": "Antigravity CLI (agy)",
+    "independentVerification": "External Local Runner",
+    "landingAuthority": "Human Project Owner"
+  },
+  "executionLanes": {
+    "codex-plan": {
+      "engine": "codex",
+      "defaultMode": "Plan",
+      "defaultModel": "gpt-6.2-sol",
+      "permittedFallbacks": ["gpt-6.2-astra"],
+      "filesystemMode": "READ_ONLY",
+      "networkPermission": "NONE"
+    },
+    "codex-review": {
+      "engine": "codex",
+      "defaultMode": "Review",
+      "defaultModel": "gpt-6.2-sol",
+      "permittedFallbacks": ["gpt-6.2-astra"],
+      "filesystemMode": "READ_ONLY",
+      "networkPermission": "NONE"
+    },
+    "implementation": {
+      "engine": "agy",
+      "defaultModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "networkPermission": "LOOPBACK_ONLY",
+      "maxRepairCycles": 3
+    },
+    "qa": {
+      "engine": "agy",
+      "defaultModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "networkPermission": "LOOPBACK_ONLY",
+      "maxRepairCycles": 3
+    },
+    "ui-audit": {
+      "engine": "agy",
+      "defaultModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "networkPermission": "LOOPBACK_ONLY",
+      "maxRepairCycles": 3
+    }
+  },
+  "roles": {
+    "technical-architect-planner": {
+      "roleId": "technical-architect-planner",
+      "displayName": "Technical Architect & Planner",
+      "originalRoleNumber": 1,
+      "skillName": "masarak-architect-planner",
+      "skillPath": ".agents/skills/masarak-architect-planner/SKILL.md",
+      "lane": "codex-plan",
+      "engine": "codex",
+      "mode": "Plan",
+      "primaryModel": "gpt-6.2-sol",
+      "permittedFallbacks": ["gpt-6.2-astra"],
+      "capabilityTier": "ARCHITECT",
+      "filesystemMode": "READ_ONLY",
+      "toolPermissions": ["read_file", "git_status", "git_diff", "search_source"],
+      "inputContract": {
+        "required": ["TaskId", "PromptFile | PromptText"],
+        "optional": ["TaskTitle", "OutputFile"]
+      },
+      "outputContract": {
+        "planFile": "docs/improvement/{TaskId}-PLAN-v1.0.md",
+        "testPlanFile": "docs/improvement/{TaskId}-TEST-PLAN-v1.0.md",
+        "briefFile": "scripts/ai-workflow/.state/briefs/{TaskId}.brief.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "explicit_file_allowlist",
+        "negative_tests_specified",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_ARCH_01"
+    },
+    "backend-developer": {
+      "roleId": "backend-developer",
+      "displayName": "Backend Developer",
+      "originalRoleNumber": 2,
+      "skillName": "masarak-backend-engineer",
+      "skillPath": ".agents/skills/masarak-backend-engineer/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "toolPermissions": ["edit_file", "write_file", "run_command:dotnet"],
+      "inputContract": {
+        "required": ["TaskId", "ApprovedBrief", "ExecutionContract"]
+      },
+      "outputContract": {
+        "modifiedFiles": "Strictly bounded by AllowedFiles",
+        "implementationReport": "docs/improvement/{TaskId}-IMPLEMENTATION-v1.1.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "within_file_allowlist",
+        "dotnet_build_clean",
+        "dotnet_test_pass",
+        "zero_scope_violations"
+      ],
+      "testId": "T_SK_BE_01"
+    },
+    "frontend-developer": {
+      "roleId": "frontend-developer",
+      "displayName": "Frontend Developer",
+      "originalRoleNumber": 3,
+      "skillName": "masarak-frontend-engineer",
+      "skillPath": ".agents/skills/masarak-frontend-engineer/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "toolPermissions": ["edit_file", "write_file", "run_command:npm"],
+      "inputContract": {
+        "required": ["TaskId", "ApprovedBrief", "ExecutionContract"]
+      },
+      "outputContract": {
+        "modifiedFiles": "Strictly bounded by AllowedFiles",
+        "implementationReport": "docs/improvement/{TaskId}-IMPLEMENTATION-v1.1.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "within_file_allowlist",
+        "ng_build_clean",
+        "ng_test_pass",
+        "zero_scope_violations"
+      ],
+      "testId": "T_SK_FE_01"
+    },
+    "unit-test-engineer": {
+      "roleId": "unit-test-engineer",
+      "displayName": "Unit Test Engineer",
+      "originalRoleNumber": 4,
+      "skillName": "masarak-unit-test-specialist",
+      "skillPath": ".agents/skills/masarak-unit-test-specialist/SKILL.md",
+      "lane": "qa",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "toolPermissions": ["edit_file", "write_file", "run_command:dotnet_test"],
+      "inputContract": {
+        "required": ["TaskId", "TargetService", "TestPlan"]
+      },
+      "outputContract": {
+        "testFiles": "Masarak.Tests/{Domain}/*Tests.cs",
+        "testResults": "scratch/qa02-evidence/{TaskId}.trx"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "within_test_allowlist",
+        "test_discovery_gt_zero",
+        "all_assertions_pass"
+      ],
+      "testId": "T_SK_UNIT_01"
+    },
+    "qa-e2e-engineer": {
+      "roleId": "qa-e2e-engineer",
+      "displayName": "QA & E2E Testing Engineer",
+      "originalRoleNumber": 5,
+      "skillName": "masarak-e2e-browser-tester",
+      "skillPath": ".agents/skills/masarak-e2e-browser-tester/SKILL.md",
+      "lane": "qa",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:playwright", "write_evidence:scratch"],
+      "inputContract": {
+        "required": ["TargetUrl", "RolePersona", "TestSpecs"]
+      },
+      "outputContract": {
+        "traces": "scratch/qa02-evidence/{TaskId}-trace.zip",
+        "resultsJson": "scratch/qa02-evidence/{TaskId}-results.json"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "chromium_headless_exec",
+        "zero_production_creds",
+        "trace_sanitization_clean",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_E2E_01"
+    },
+    "ui-ux-auditor": {
+      "roleId": "ui-ux-auditor",
+      "displayName": "UI/UX Auditor",
+      "originalRoleNumber": 6,
+      "skillName": "masarak-ui-a11y-specialist",
+      "skillPath": ".agents/skills/masarak-ui-a11y-specialist/SKILL.md",
+      "lane": "ui-audit",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "DETERMINISTIC",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:playwright_axe", "write_evidence:scratch", "write_report:docs"],
+      "inputContract": {
+        "required": ["TargetUrl", "ViewportProfiles", "ComponentsToAudit"]
+      },
+      "outputContract": {
+        "auditReport": "docs/improvement/{TaskId}-UIUX-AUDIT-v1.0.md",
+        "axeViolations": "scratch/qa02-evidence/{TaskId}-axe-report.json"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "axe_clean_critical_serious",
+        "keyboard_nav_verified",
+        "rtl_arabic_clean",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_UX_01"
+    },
+    "visual-design-specialist": {
+      "roleId": "visual-design-specialist",
+      "displayName": "Visual Design Specialist",
+      "originalRoleNumber": 7,
+      "skillName": "masarak-visual-design-specialist",
+      "skillPath": ".agents/skills/masarak-visual-design-specialist/SKILL.md",
+      "lane": "ui-audit",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": [],
+      "capabilityTier": "VISION_DESIGN",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["read_file:ui_tokens", "write_evidence:scratch", "write_report:docs"],
+      "inputContract": {
+        "required": ["ComponentMarkup", "DesignTokens", "TargetViewport"]
+      },
+      "outputContract": {
+        "designHandoff": "scratch/qa02-evidence/{TaskId}.design-handoff.md",
+        "designReport": "docs/improvement/{TaskId}-DESIGN-SPEC-v1.0.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "design_system_tokens_mapped",
+        "grid_4_8px_aligned",
+        "typography_scale_valid",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_VIS_01"
+    },
+    "code-reviewer": {
+      "roleId": "code-reviewer",
+      "displayName": "Code Reviewer & Quality Gate",
+      "originalRoleNumber": 8,
+      "skillName": "masarak-code-reviewer",
+      "skillPath": ".agents/skills/masarak-code-reviewer/SKILL.md",
+      "lane": "codex-review",
+      "engine": "codex",
+      "mode": "Review",
+      "primaryModel": "gpt-6.2-sol",
+      "permittedFallbacks": ["gpt-6.2-astra"],
+      "capabilityTier": "ARCHITECT",
+      "filesystemMode": "READ_ONLY",
+      "toolPermissions": ["read_file", "git_diff", "git_status", "write_report:docs"],
+      "inputContract": {
+        "required": ["TaskId", "CandidateDiff", "PlanPath", "TestLogs"]
+      },
+      "outputContract": {
+        "reviewReport": "docs/improvement/{TaskId}-REVIEW-v1.0.md",
+        "bindingVerdict": "READY | CHANGES_REQUESTED"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "authoritative_verdict_rendered",
+        "findings_table_structured",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_REV_01"
+    },
+    "security-engineer": {
+      "roleId": "security-engineer",
+      "displayName": "Security Engineer",
+      "originalRoleNumber": 9,
+      "skillName": "masarak-security-scanner",
+      "skillPath": ".agents/skills/masarak-security-scanner/SKILL.md",
+      "lane": "qa",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "DETERMINISTIC",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:node_scan_secrets", "write_report:docs", "write_evidence:scratch"],
+      "inputContract": {
+        "required": ["TargetDirectory | DiffRange"]
+      },
+      "outputContract": {
+        "scanLog": "scratch/qa02-evidence/{TaskId}.scan.log",
+        "securityReport": "docs/improvement/{TaskId}-SECURITY-AUDIT-v1.0.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero_on_clean",
+        "exit_code_one_on_secret",
+        "exit_code_two_on_error",
+        "redacted_tokens",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_SEC_01"
+    },
+    "performance-engineer": {
+      "roleId": "performance-engineer",
+      "displayName": "Performance Optimization Engineer",
+      "originalRoleNumber": 10,
+      "skillName": "masarak-performance-optimization-engineer",
+      "skillPath": ".agents/skills/masarak-performance-optimization-engineer/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "DETERMINISTIC",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:node_benchmark", "write_evidence:scratch", "write_report:docs"],
+      "inputContract": {
+        "required": ["TargetBuild | Endpoint", "PerformanceBudget"]
+      },
+      "outputContract": {
+        "metricsJson": "scratch/qa02-evidence/{TaskId}.metrics.json",
+        "performanceReport": "docs/improvement/{TaskId}-PERF-REPORT-v1.0.md"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "baseline_established",
+        "bundle_under_budget",
+        "zero_optimization_without_baseline"
+      ],
+      "testId": "T_SK_PERF_01"
+    },
+    "system-design-architect": {
+      "roleId": "system-design-architect",
+      "displayName": "System Design Architect",
+      "originalRoleNumber": 11,
+      "skillName": "masarak-system-design-architect",
+      "skillPath": ".agents/skills/masarak-system-design-architect/SKILL.md",
+      "lane": "codex-plan",
+      "engine": "codex",
+      "mode": "Plan",
+      "primaryModel": "gpt-6.2-sol",
+      "permittedFallbacks": ["gpt-6.2-astra"],
+      "capabilityTier": "ARCHITECT",
+      "filesystemMode": "READ_ONLY",
+      "toolPermissions": ["read_file", "write_adr:docs", "write_evidence:scratch"],
+      "inputContract": {
+        "required": ["SystemDesignBrief", "PlatformScope"]
+      },
+      "outputContract": {
+        "adrDocument": "scratch/qa02-evidence/{TaskId}.adr.md",
+        "c4Diagrams": "Embedded Mermaid C4 Container & Component diagrams"
+      },
+      "acceptanceGates": [
+        "exit_code_zero",
+        "adr_authored",
+        "c4_diagrams_valid",
+        "rto_rpo_defined",
+        "zero_source_edits"
+      ],
+      "testId": "T_SK_SYS_01"
+    },
+    "database-specialist": {
+      "roleId": "database-specialist",
+      "displayName": "Database Specialist",
+      "skillName": "masarak-database-specialist",
+      "skillPath": ".agents/skills/masarak-database-specialist/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "toolPermissions": ["edit_file", "write_file", "run_command:dotnet_ef"],
+      "acceptanceGates": ["zero_destructive_migrations", "ef_migration_clean"]
+    },
+    "api-auth-tester": {
+      "roleId": "api-auth-tester",
+      "displayName": "API Auth Integration Tester",
+      "skillName": "masarak-api-auth-tester",
+      "skillPath": ".agents/skills/masarak-api-auth-tester/SKILL.md",
+      "lane": "qa",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "ENGINEERING_HIGH",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:dotnet_test"],
+      "acceptanceGates": ["exit_code_zero", "jwt_lifecycle_pass", "rbac_policies_pass"]
+    },
+    "git-release-specialist": {
+      "roleId": "git-release-specialist",
+      "displayName": "Git Publication Specialist",
+      "skillName": "masarak-git-release-specialist",
+      "skillPath": ".agents/skills/masarak-git-release-specialist/SKILL.md",
+      "lane": "qa",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "DETERMINISTIC",
+      "filesystemMode": "READ_ONLY_EVIDENCE",
+      "toolPermissions": ["run_command:git"],
+      "acceptanceGates": ["zero_unapproved_pushes", "zero_force_resets", "clean_worktree_isolation"]
+    },
+    "agy-delegate": {
+      "roleId": "agy-delegate",
+      "displayName": "Antigravity CLI Delegator",
+      "skillName": "agy-delegate",
+      "skillPath": ".agents/skills/agy-delegate/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "INFRASTRUCTURE",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "acceptanceGates": ["exit_code_zero"]
+    },
+    "delegate-setup": {
+      "roleId": "delegate-setup",
+      "displayName": "Delegation Fleet Setup",
+      "skillName": "delegate-setup",
+      "skillPath": ".agents/skills/delegate-setup/SKILL.md",
+      "lane": "implementation",
+      "engine": "agy",
+      "primaryModel": "gemini-3.8-flash-high",
+      "permittedFallbacks": ["claude-sonnet-4-6"],
+      "capabilityTier": "INFRASTRUCTURE",
+      "filesystemMode": "BOUNDED_WORKSPACE_WRITE",
+      "acceptanceGates": ["exit_code_zero"]
+    }
+  }
+}

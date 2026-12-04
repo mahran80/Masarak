@@ -1,7 +1,9 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Masarak.API.Policies;
 using Masarak.Application.DTOs;
 using Masarak.Application.Interfaces;
+using Masarak.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -221,21 +223,77 @@ namespace Masarak.API.Controllers
         }
 
         [HttpDelete("enrollments/{id}")]
-        public async Task<IActionResult> UnenrollStudent(int id, [FromServices] Masarak.Infrastructure.Persistence.Context db, CancellationToken ct)
+        public async Task<IActionResult> UnenrollStudent(int id, CancellationToken ct)
         {
             try
             {
-                // id here is the StudentClassId (from StudentInClassDto.StudentClassId).
-                var enrollment = await db.StudentClasses.FirstOrDefaultAsync(sc => sc.StudentClassId == id && sc.IsActive, ct);
-
-                if (enrollment == null) return NotFound(new { message = $"Active enrollment with ID {id} not found." });
-
-                enrollment.IsActive = false;
-                
-                await db.SaveChangesAsync(ct);
+                await _academicService.UnenrollStudentAsync(id, ct);
                 return NoContent();
             }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
             catch (Exception ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        // ── Hybrid Enrollments (Admin Review) ────────────────────────────────
+
+        [HttpGet("hybrid-enrollments")]
+        [ProducesResponseType(typeof(PagedResult<HybridEnrollmentAdminDto>), 200)]
+        public async Task<IActionResult> GetHybridEnrollments(
+            [FromServices] ISubscriptionService subscriptionService,
+            [FromQuery] int? gradeId,
+            [FromQuery] int? academicYear,
+            [FromQuery] HybridEnrollmentState? status,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            CancellationToken ct = default)
+        {
+            var result = await subscriptionService.GetHybridEnrollmentsAsync(gradeId, academicYear, status, page, pageSize, ct);
+            return Ok(result);
+        }
+
+        [HttpPost("hybrid-enrollments/resolve")]
+        [ProducesResponseType(typeof(HybridEnrollmentAdminDto), 200)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(404)]
+        [ProducesResponseType(409)]
+        public async Task<IActionResult> ResolveHybridEnrollment(
+            [FromServices] ISubscriptionService subscriptionService,
+            [FromBody] ResolveHybridEnrollmentRequest request,
+            CancellationToken ct = default)
+        {
+            var adminId = GetCurrentUserId();
+            if (adminId == null) return Unauthorized();
+
+            try
+            {
+                var result = await subscriptionService.ResolveAdminReviewAsync(adminId.Value, request, ct);
+                return Ok(result);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { code = "NOT_FOUND", message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { code = "BAD_REQUEST", message = ex.Message });
+            }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("409 ", StringComparison.Ordinal))
+            {
+                return Conflict(new { code = "CONFLICT", message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { code = "BAD_REQUEST", message = ex.Message });
+            }
+        }
+
+        private int? GetCurrentUserId()
+        {
+            var claim = User.FindFirstValue("userid")
+                        ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub)
+                        ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out var id) ? id : null;
         }
     }
 }

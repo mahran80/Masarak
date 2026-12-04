@@ -38,6 +38,15 @@ namespace Masarak.API.Extensions
                 var response = new { success = false, message = ex.Message };
                 await context.Response.WriteAsync(JsonSerializer.Serialize(response));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning(ex, "Unauthorized access attempt: {Message}", ex.Message);
+                context.Response.ContentType = "application/json";
+                context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
+
+                var response = new { success = false, message = "Forbidden: You do not have permission to access this resource." };
+                await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "An unhandled exception occurred.");

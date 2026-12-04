@@ -1,0 +1,33 @@
+Path,Operation,Owner,Lease or review,Boundary
+Masarak.API/Controllers/ParentReportsController.cs,MODIFY,Developer A,C-011-ENR02,ParentWeeklyScheduleDto only after current linkage
+Masarak.API/Controllers/StudentAcademicController.cs,MODIFY,Developer A,C-010-ENR02,Target checks after PLAT preservation
+Masarak.API/Hubs/LiveSessionHub.cs,MODIFY,Developer A,C-006-ENR02,Room lifecycle and entitlement
+Masarak.Infrastructure/Messaging/Phase6NotificationConsumers.cs,MODIFY,Developer A,C-010-ENR02,Authorized and deduplicated scheduled audience
+Masarak.Infrastructure/Persistence/Repositories/SubscriptionRepository.cs,MODIFY,Developer A,C-009-ENR02,Current-access data query
+Masarak.Infrastructure/Services/AbsentMarkingBackgroundJob.cs,MODIFY,Developer A,C-010-ENR02,SQL-filtered absence roster
+Masarak.Infrastructure/Services/AttendanceService.cs,MODIFY,Developer A,C-010-ENR02,Attendance read and write
+Masarak.Infrastructure/Services/SessionService.cs,MODIFY,Developer A,C-010-ENR02,Detail and schedule with unchanged student contract
+Masarak.Infrastructure/Services/SubscriptionAccessService.cs,MODIFY,Developer A,C-009-ENR02,TTL and SQL fallback
+Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs,MODIFY,Developer A,C-019-ENR02,Layer-specific entitlement and HTTP proofs
+Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs,MODIFY,Developer A,C-006-ENR02,Room barriers and reset
+MasarkFront/MasarkFront-main/src/app/core/interceptors/error.interceptor.ts,MODIFY,Developer A,C-014-ENR02,Checkout continuation 401 context
+MasarkFront/MasarkFront-main/src/app/core/models/subscription.model.ts,MODIFY,Developer A,C-014-ENR02,Typed workflow contracts
+MasarkFront/MasarkFront-main/src/app/core/services/subscription-api-service.ts,MODIFY,Developer A,C-014-ENR02,Checkout and queue HTTP
+MasarkFront/MasarkFront-main/src/app/features/admin/components/academic-management/academic-management.html,MODIFY,Developer A,Plan C UI review,Queue drawer and capacity
+MasarkFront/MasarkFront-main/src/app/features/admin/components/academic-management/academic-management.ts,MODIFY,Developer A,Plan C UI review,Admin workflow
+MasarkFront/MasarkFront-main/src/app/features/auth/login/login.ts,MODIFY,Developer A,Plan C identity review,Checkout continuation only
+MasarkFront/MasarkFront-main/src/app/features/parent/pages/parent-schedule/parent-schedule.html,MODIFY,Developer A,Plan C parent review,Placed empty and failed states
+MasarkFront/MasarkFront-main/src/app/features/parent/pages/parent-schedule/parent-schedule.ts,MODIFY,Developer A,Plan C parent review,Calendar and schedule state
+MasarkFront/MasarkFront-main/src/app/features/parent/pages/subscriptions/parent-subscriptions.component.html,MODIFY,Developer A,Plan C parent review,Child and plan controls
+MasarkFront/MasarkFront-main/src/app/features/parent/pages/subscriptions/parent-subscriptions.component.ts,MODIFY,Developer A,Plan C parent review,Child checkout
+MasarkFront/MasarkFront-main/src/app/features/parent/services/parent.service.ts,MODIFY,Developer A,C-011-ENR02,Parent schedule transport
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.html,MODIFY,Developer A,C-014-ENR02,Verification states
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.spec.ts,MODIFY,Developer A,C-014-ENR02,Return and continuation unit cases
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.ts,MODIFY,Developer A,C-014-ENR02,Role return and verification
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/class-schedule-picker/class-schedule-picker.component.html,MODIFY,Developer A,Plan C UI review,Radio and preview markup
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/class-schedule-picker/class-schedule-picker.component.ts,MODIFY,Developer A,Plan C UI review,Keyboard and academic year
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/plans-component/plans-component.html,MODIFY,Developer A,Plan C UI review,Subject and checkout markup
+MasarkFront/MasarkFront-main/src/app/features/subscription/components/plans-component/plans-component.ts,MODIFY,Developer A,Plan C UI review,Child-aware checkout options
+MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts,MODIFY,Developer A,C-017-ENR02,Mocked viewport matrix
+MasarkFront/MasarkFront-main/tests/e2e/helpers/mock-api.ts,MODIFY,Developer A,C-017-ENR02,Only exact exercised mock routes and assertions
+Masarak.Infrastructure/Services/AcademicSubjectEligibility.cs,CREATE,Developer A,C-010-ENR02,Reusable intersection with optional live capability

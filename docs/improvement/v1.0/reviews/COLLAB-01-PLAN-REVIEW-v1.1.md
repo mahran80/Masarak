@@ -1,0 +1,51 @@
+Verdict: CHANGES_REQUESTED
+
+The saved COLLAB-01 package fails its SHA-256 seal. All four FIX3 commands in the live README exited `0` when I ran them through `cmd.exe`, but six package files differed from their recorded hashes. The checked-in parser also extracts only one of the four gates from the stored FIX3 bundle. The documentation is close to a usable handoff, but the current candidate fails the approved scope and evidence checks.
+
+## Findings
+
+| Severity | Finding | Required correction |
+|---|---|---|
+| High | **The package seal fails and the live scope exceeds FIX3.** The archived manifests show exactly 20 approved modifications. The live package has 24 modifications relative to the pre-FIX3 manifest, plus two added files. Six of the 90 sealed files fail their hashes. The inventory gate passes because it checks counts and excludes the extra review by filename. [Package seal](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/integration/PACKAGE-SHA256-MANIFEST.sha256>) · [Inventory gate](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/00_README_START_HERE.md:78>) | Reconcile each change against the approved baseline. Obtain explicit scope approval for any retained out-of-scope change. Verify the exact file set and every file hash before issuing a replacement seal. |
+| High | **The live README and stored FIX3 bundle drive different gate runs.** The parser extracts four commands from the live README and one from the stored bundle. The live README and INT plan also differ in content from their bundle blocks. The evidence I found does not establish an effective two-repair cap, and the implementation runner still passes `MaxRepairs 3`. [FIX3 bundle](<D:/ITI/MVC/final project/Masarak/Masarak/scratch/collab01-batches/fix3.bundle.md:74>) · [Parser](<D:/ITI/MVC/final project/Masarak/Masarak/scripts/ai-workflow/codex-orchestrate.ps1:199>) · [Repair setting](<D:/ITI/MVC/final project/Masarak/Masarak/scripts/ai-workflow/run-implementation.ps1:215>) | Approve one bundle digest. Verify that the bundle, saved files and execution state yield the same four commands in order. Record the native exits and demonstrate that the effective execution control rejects a third repair dispatch. |
+| High | **The grading release ledger cannot reject stale results.** The live INT plan now requires both grading-list cases at all five viewports on the release SHA. The ledger check reads only `Key,Outcome`, so an earlier passing ledger with the same keys can satisfy the check. The planned INT spec also needs an explicit custody handoff for the grading follow-up, whose scope and leases are pending. [INT final matrix](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md:37>) · [Evidence gate](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/08_TESTING_AND_ACCEPTANCE_GATES.md:70>) · [Grading follow-up](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/11_TASK_TRACKER.md:12>) | Bind the required keys and observed native artifacts to the candidate SHA and run ID. Demonstrate rejection of stale, mocked and incomplete results. Assign the connected-spec edit through an explicit lease or handoff before dispatch. |
+| Medium | **The traceability summary still uses ambiguous enrollment evidence.** It records legacy `T_ENR_01` as a combined SQL/HTTP case and groups other historical IDs across SQL and UI. The master catalog defines distinct execution keys. The summary also lacks `T_AUTH_RATE_01`. [Traceability summary](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/tests/TRACEABILITY-SUMMARY.csv:59>) · [Master catalog](<D:/ITI/MVC/final project/Masarak/Masarak/docs/improvement/COLLAB-01/v1.0/tests/MASTER-TEST-CATALOG.md:15>) | Under explicit scope approval, align the summary with the current case IDs, layers and target files. Keep historical aliases traceable. |
+
+I reviewed the nine cross-review reports. The current plans incorporate the corrections for non-live exam eligibility, protected legacy attachments, serial custody, measured index follow-up, strict browser auditing and the BRAND-01 freeze. The grading-list defect has an explicit High production hold and named closure tests. The evidence and custody gaps above prevent a blanket conclusion that all Critical and High findings are closed.
+
+## Acceptance criteria assessment
+
+| # | Criterion | Assessment |
+|---|---|---|
+| 1 | Preserve Ahmed’s original plans and record deviations | **Met.** The tracked roadmap, integration map and phase documents show no changes. The source register records the proposed deviations. |
+| 2 | Verify source accuracy and baseline SHAs | **Met for local refs.** Verified `9133194`, `c5a4ad2`, `afa2991` and the cited exposure ancestry. Live GitHub state remains unverified. |
+| 3 | Six complete 40-field feature specifications | **Met structurally.** All 240 requirement IDs match their package traceability CSVs. |
+| 4 | Exact implementation scopes and controlled overlap | **Met for the six feature plans.** Each implementation path set matches its ownership CSV. Shared paths use serial custody. The live documentation candidate fails its separate write boundary. |
+| 5 | Correct dependency ordering | **Met in plan.** Six feature handoffs are serial. INT fixture readiness precedes its consumers. Stage-1 upload proof follows PLAT and ENR wiring and precedes cutover promotion. |
+| 6 | Requirement-to-test traceability | **Partial.** Package requirement IDs reconcile. The summary still carries ambiguous or missing execution mappings. |
+| 7 | Deterministic test definitions | **Met in plan.** EXM, ENR, SEC room, INT and STU have named cases and measurable assertions, with fixed clocks or barriers where needed. |
+| 8 | Negative cases and safeguards against weakened gates | **Partial.** The plans define meaningful negative cases. Bundle extraction, the repair cap and stale-evidence rejection remain open. |
+| 9 | Real SQL Server verification | **Met in plan.** Four disposable fixture lanes are defined. SQL execution remains `NOT_RUN`. |
+| 10 | Connected browser acceptance and mocked baseline distinction | **Met in plan.** The plans distinguish real API and SQL, mocked browser and external provider evidence. Browser execution remains `NOT_RUN`. |
+| 11 | Accurate test status | **Met for runtime status.** All 11 tracker entries remain `NOT_RUN`. The reported FIX3 scope verification does not match the live package. |
+| 12 | Consistent ownership and STU-01 assignment | **Met for the six packages.** Both trackers assign STU-01 to Eng. Ahmed Mehran, with the `student.service.ts` handoff from EXM-01B. |
+| 13 | Shared-contract governance and task-specific leases | **Partial.** The six feature packages reconcile against the 43-row lease register. The grading follow-up still needs authority for its shared connected spec. |
+| 14 | Safe migration sequencing | **Met in plan.** `AddProfileFields` precedes `AddHybridEnrollment`, then `AddExamAnswerRevision`. Upgrade and model-parity results remain `NOT_RUN`. |
+| 15 | Correct INT-01 through INT-06 scenarios | **Met in plan.** All six journeys, the named upload case and both grading hold cases appear in the live final matrix. |
+| 16 | Founder approval of business and architecture choices | **Met.** EXM-D1–D6, `TimeProvider`, publication history and BRAND-01 remain subject to founder approval. |
+| 17 | Clear BRAND-01 frozen boundaries | **Met in plan.** The frozen paths, functional-shell boundary and unfreeze conditions are explicit. |
+| 18 | Safe GitHub publication proposal | **Met as a proposal.** The plan prefers a clean private root and requires credential invalidation, tree and history scans, and approval of exact outgoing refs. Publication remains blocked. |
+| 19 | Self-contained developer handoff | **Unmet.** The stored bundle, live candidate and sealed evidence identify different content. |
+| 20 | Accurate remaining release blockers | **Partial.** The named holds remain open and have closure criteria. The grading hold still needs SHA-bound evidence enforcement. |
+
+## Scope compliance and regressions
+
+Of the six hash mismatches, `00_README_START_HERE.md` and `integration/INTEGRATION-TEST-PLAN.md` are in the 20-path FIX3 scope. `04_AHMED_MEHRAN_PLAN.md` and the EXM-01A feature spec are on the broader review allowlist but outside FIX3’s modify-only scope. The historical `reviews/COLLAB-01-PLAN-REVIEW-v1.0.md` and `tests/TRACEABILITY-SUMMARY.csv` are outside both lists. The package seal is a listed packaging artifact. The other addition, `reviews/COLLAB-01-PLAN-REVIEW-v1.1.md`, is outside the supplied allowlist and contains an unrelated MAS-01.2 review prompt.
+
+The 57 tracked dirty paths match the saved main-worktree status list, and the publication worktree still has its six recorded dirty paths. That supports treating the supplied application diff as pre-existing work. Full byte preservation outside the package remains unverified because status lists identify paths, not file contents. I made no file changes and found no evidence attributing an application, test-code or migration regression to COLLAB-01.
+
+The four live README gates exited `0`, including `git --no-optional-locks diff HEAD --check`. Independent checks confirmed the tracker’s 11 rows, 15 columns and CRLF endings, and reproduced the six feature-plan command counts and lease mappings. The independent seal check failed. Builds, SQL, browser and provider tests were outside this documentation review and remain `NOT_RUN`.
+
+## Recommendation to the human developer
+
+Keep COLLAB-01 in review. Approve one exact documentation snapshot, account for the four changes outside FIX3 and the extra review file, and regenerate the seal only after the approved path set and live hashes agree. Re-submit with the exact bundle digest, native gate exits, negative-control results and workspace preservation evidence. Keep grading and GitHub publication on hold until their respective release evidence and founder approvals are recorded.

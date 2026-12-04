@@ -37,7 +37,11 @@ namespace Masarak.Application.DTOs
 
     public record ClassDto(
         int ClassId, int GradeId, string GradeName, string Name,
-        int MaxCapacity, int AcademicYear, int EnrollmentCount, bool IsActive);
+        int MaxCapacity, int AcademicYear, int EnrollmentCount, bool IsActive,
+        int ReservedCount = 0, int? AvailableSeats = null)
+    {
+        public int ComputedAvailableSeats => AvailableSeats ?? (IsActive ? Math.Max(0, MaxCapacity - EnrollmentCount - ReservedCount) : 0);
+    }
 
     public record TeachingAssignmentDto(
         int Id, int TeacherId, string TeacherName,
@@ -62,8 +66,17 @@ namespace Masarak.Application.DTOs
         DateTime WeekStart, DateTime WeekEnd,
         IEnumerable<SessionDto> Sessions);
 
+    public record ParentWeeklyScheduleDto(
+        DateTime WeekStart, DateTime WeekEnd,
+        IEnumerable<SessionDto> Sessions,
+        StudentEnrollmentDto? Placement = null,
+        IEnumerable<SectionTeacherDto>? Teachers = null)
+        : WeeklyScheduleDto(WeekStart, WeekEnd, Sessions);
+
     public record StudentEnrollmentDto(
-        int ClassId, string ClassName, string GradeName, int AcademicYear);
+        int ClassId, string ClassName, string GradeName, int AcademicYear,
+        int? StudentClassId = null, EnrollmentType? EnrollmentType = null,
+        IEnumerable<string>? EnrolledSubjects = null);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Request DTOs

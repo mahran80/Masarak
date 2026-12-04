@@ -1,0 +1,14 @@
+{
+  "version": "delegate-fleet.v1",
+  "lanes": {
+    "implementation": {
+      "implementer": "agy"
+    },
+    "ui-audit": {
+      "implementer": "agy"
+    },
+    "qa": {
+      "implementer": "agy"
+    }
+  }
+}

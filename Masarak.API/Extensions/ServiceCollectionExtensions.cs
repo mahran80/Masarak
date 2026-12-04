@@ -192,6 +192,7 @@ namespace Masarak.API.Extensions
 
             services.AddScoped<IStripeService, StripeService>();
             services.AddScoped<ISubscriptionAccessService, SubscriptionAccessService>();
+            services.AddScoped<HybridEnrollmentService>();
             services.AddScoped<ISubscriptionService, SubscriptionService>();
 
             // ── Phase 2 Academic Core ─────────────────────────────────────────

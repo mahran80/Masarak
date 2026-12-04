@@ -1,0 +1,14 @@
+Path,Action,Owner,LeaseOrReview,Scope
+MasarkFront/MasarkFront-main/src/app/features/student/pages/dashboard/dashboard.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Typed state refresh and retry
+MasarkFront/MasarkFront-main/src/app/features/student/pages/dashboard/dashboard.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Pending loading and RTL fallback states
+MasarkFront/MasarkFront-main/src/app/features/student/components/dashboard-cards/dashboard-cards.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Per-plan preview and upcoming ordering
+MasarkFront/MasarkFront-main/src/app/features/student/components/dashboard-cards/dashboard-cards.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Authorized cards and RTL fallbacks
+MasarkFront/MasarkFront-main/src/app/features/student/components/course-card/course-card.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Arabic name and description direction
+MasarkFront/MasarkFront-main/src/app/features/student/components/schedule-card/schedule-card.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Live action and teacher display
+MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.ts,MODIFY,Eng. Ahmed Mehran,C-020-STU,Dashboard request orchestration only
+MasarkFront/MasarkFront-main/src/app/features/student/models/student-class.model.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Typed placement and course fields
+MasarkFront/MasarkFront-main/src/app/features/student/models/student-dashboard.model.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Typed outcome and aggregate
+MasarkFront/MasarkFront-main/src/app/core/interceptors/error.interceptor.ts,MODIFY,Eng. Ahmed Mehran,C-014-STU,Expected errors for flagged placement only
+MasarkFront/MasarkFront-main/tests/e2e/helpers/mock-api.ts,MODIFY,Eng. Ahmed Mehran,C-017-STU,Authenticated status and isolated scenarios
+MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.spec.ts,CREATE,Eng. Ahmed Mehran,Independent Codex,Request and interceptor regressions
+MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts,CREATE,Eng. Ahmed Mehran,C-017-STU,Five mocked Chromium IDs

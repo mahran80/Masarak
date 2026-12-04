@@ -1,0 +1,17 @@
+Path,Operation,Owner,Lease or review,Boundary
+Masarak.API/Controllers/AcademicAdminController.cs,MODIFY,Developer A,C-008-ENR01R,Placement status mapping
+Masarak.API/Controllers/AdminUsersController.cs,MODIFY,Developer A,C-008-ENR01R,Student grade mutation
+Masarak.API/Controllers/SecuredControllers.cs,MODIFY,Developer A,C-008-ENR01R,Parent checkout and verify actions
+Masarak.API/Controllers/SubscriptionController.cs,MODIFY,Developer A,C-008-ENR01R,Checkout webhook and verify
+Masarak.API/Extensions/ServiceCollectionExtensions.cs,MODIFY,Developer A,C-005-ENR01R,DI only
+Masarak.API/Extensions/SubscriptionAccessMiddleware.cs,MODIFY,Developer A,C-008-ENR01R,Exact checkout exemptions
+Masarak.API/Program.cs,MODIFY,Developer A,C-005-ENR01R,Worker registration
+Masarak.Application/Interfaces/IStripeService.cs,MODIFY,Developer A,C-009-ENR01R,Gateway proof contract
+Masarak.Infrastructure/Services/AcademicService.cs,MODIFY,Developer A,C-009-ENR01R,Occupancy and admin writes
+Masarak.Infrastructure/Services/HybridEnrollmentService.cs,MODIFY,Developer A,C-009-ENR01R,Reservation settlement reconciliation and queue
+Masarak.Infrastructure/Services/StripeService.cs,MODIFY,Developer A,C-009-ENR01R,Provider adapter
+Masarak.Infrastructure/Services/SubscriptionService.cs,MODIFY,Developer A,C-009-ENR01R,Webhook and legacy settlement
+Masarak.Tests.HybridEnrollment/HybridEnrollmentFixture.cs,MODIFY,Developer A,C-019-ENR01R,Synthetic SQL and host fixture
+Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs,MODIFY,Developer A,C-019-ENR01R,Payment lock and pipeline tests
+Masarak.Infrastructure/Services/AcademicPlacementLock.cs,CREATE,Developer A,C-009-ENR01R,Shared lock and retry boundary
+Masarak.Infrastructure/Services/HybridEnrollmentReconciliationWorker.cs,CREATE,Developer A,C-005-ENR01R,Hosted reconciliation

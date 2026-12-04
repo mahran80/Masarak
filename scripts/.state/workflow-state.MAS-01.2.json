@@ -1,0 +1,46 @@
+{
+    "TaskId":  "MAS-01.2",
+    "TaskTitle":  "Remediation Addendum v1.4",
+    "Approved":  false,
+    "ApprovedAt":  null,
+    "AllowedAdditions":  [
+
+                         ],
+    "AllowedDeletions":  [
+
+                         ],
+    "RepairsAttempted":  0,
+    "MaxRepairs":  3,
+    "Failures":  [
+
+                 ],
+    "LastResult":  null,
+    "CreatedAt":  "2026-11-18T04:02:50.6466321+02:00",
+    "UpdatedAt":  "2026-11-18T04:10:42.1308203+02:00",
+    "Phase":  "PENDING_APPROVAL",
+    "GateCommands":  [
+                         "powershell Set-Location 'D:\\ITI\\MVC\\final project\\Masarak\\Masarak\\MasarkFront\\MasarkFront-main' $env:PATH = \"$PWD\\node-v22.14.0-win-x64;$env:PATH\""
+                     ],
+    "BriefPath":  "D:\\ITI\\MVC\\final project\\Masarak\\Masarak\\scripts\\ai-workflow\\.state\\briefs\\MAS-01.2.brief.md",
+    "TestPlanPath":  "docs\\improvement\\MAS-01.2-TEST-PLAN-ADDENDUM-v1.4.md",
+    "PlanPath":  "docs\\improvement\\MAS-01.2-PLAN-ADDENDUM-v1.4.md",
+    "Status":  "AWAITING_USER_APPROVAL",
+    "HistoricalVerdict": "REJECTED_AND_ON_HOLD",
+    "AllowedFiles":  [
+                         "MasarkFront/MasarkFront-main/playwright.config.ts",
+                         "MasarkFront/MasarkFront-main/tests/e2e/helpers/mock-api.ts",
+                         "MasarkFront/MasarkFront-main/tests/e2e/fixtures/auth.fixture.ts",
+                         "MasarkFront/MasarkFront-main/tests/e2e/specs/auth.spec.ts",
+                         "MasarkFront/MasarkFront-main/tests/e2e/specs/role-access.spec.ts",
+                         "MasarkFront/MasarkFront-main/tests/e2e/specs/visual-baseline.spec.ts",
+                         "playwright.config.ts",
+                         "mock-api.ts",
+                         "auth.fixture.ts",
+                         "auth.spec.ts",
+                         "role-access.spec.ts",
+                         "visual-baseline.spec.ts",
+                         "src/app/**",
+                         "tests/e2e/.gitignore",
+                         "text tests/e2e/.artifacts/mas-01.2-v1.4/"
+                     ]
+}

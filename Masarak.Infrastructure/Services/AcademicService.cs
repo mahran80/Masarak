@@ -26,6 +26,7 @@ namespace Masarak.Infrastructure.Services
 
         private const string GradesCacheKey = "grades:all";
         private const string SubjectsCachePrefix = "subjects:grade:";
+        private static readonly SemaphoreSlim _inMemoryPlacementLock = new(1, 1);
 
         public AcademicService(
             IGradeRepository gradeRepo,
@@ -208,17 +209,29 @@ namespace Masarak.Infrastructure.Services
 
         public async Task<ClassDto> UpdateClassAsync(int classId, UpdateClassRequest request, CancellationToken ct = default)
         {
-            var cls = await _classRepo.GetByIdWithGradeAsync(classId, ct)
-                ?? throw new KeyNotFoundException($"Class {classId} not found.");
+            return await ExecuteUnderPlacementLockAsync(async () =>
+            {
+                var cls = await _classRepo.GetByIdWithGradeAsync(classId, ct)
+                    ?? throw new KeyNotFoundException($"Class {classId} not found.");
 
-            cls.Name        = request.Name;
-            cls.MaxCapacity = request.MaxCapacity;
-            cls.IsActive    = request.IsActive;
+                var count = await _classRepo.GetEnrollmentCountAsync(classId, ct);
+                var now = DateTime.UtcNow;
+                var activeHolds = await _context.HybridEnrollmentRequests
+                    .CountAsync(r => r.ConsumesSeat && r.IsOpen && r.ClassId == classId && (r.HoldUntilUtc == null || r.HoldUntilUtc > now), ct);
 
-            await _classRepo.UpdateAsync(cls, ct);
-            var count = await _classRepo.GetEnrollmentCountAsync(classId, ct);
-            return new ClassDto(cls.ClassId, cls.GradeId, cls.Grade?.Name ?? "", cls.Name,
-                cls.MaxCapacity, cls.AcademicYear, count, cls.IsActive);
+                if (request.MaxCapacity < count + activeHolds)
+                {
+                    throw new InvalidOperationException($"Cannot reduce class capacity below current active enrollments ({count}) plus pending seat holds ({activeHolds}).");
+                }
+
+                cls.Name        = request.Name;
+                cls.MaxCapacity = request.MaxCapacity;
+                cls.IsActive    = request.IsActive;
+
+                await _classRepo.UpdateAsync(cls, ct);
+                return new ClassDto(cls.ClassId, cls.GradeId, cls.Grade?.Name ?? "", cls.Name,
+                    cls.MaxCapacity, cls.AcademicYear, count, cls.IsActive);
+            }, ct);
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -360,113 +373,172 @@ namespace Masarak.Infrastructure.Services
 
         public async Task<StudentClassDto> EnrollStudentAsync(EnrollStudentRequest request, CancellationToken ct = default)
         {
-            var studentUser = await _userRepo.GetByIdAsync(request.StudentId, ct);
-            if (studentUser == null)
-                throw new KeyNotFoundException($"Student {request.StudentId} not found.");
-            if (studentUser.Role.Name != "Student")
-                throw new InvalidOperationException($"User {request.StudentId} is not a Student.");
-
-            // 1. Verify class exists and is active
-            var cls = await _classRepo.GetByIdWithGradeAsync(request.ClassId, ct)
-                ?? throw new KeyNotFoundException($"Class {request.ClassId} not found.");
-            if (!cls.IsActive)
-                throw new InvalidOperationException("Cannot enroll in an inactive class.");
-
-            // Validate Student profile exists
-            var studentEntity = await _context.Students.FirstOrDefaultAsync(s => s.UserId == request.StudentId, ct);
-            if (studentEntity == null)
-                throw new KeyNotFoundException($"Student profile for user {request.StudentId} not found.");
-
-            // Validate Student.GradeId == Class.GradeId
-            if (studentEntity.GradeId != cls.GradeId)
-                throw new InvalidOperationException("Student belongs to a different educational level than this class.");
-
-            // 1.5 Fetch Active Subscription to determine EnrollmentType and Subjects
-            var activeSub = await _context.Subscriptions
-                .Include(s => s.Plan)
-                .Include(s => s.SubscriptionSubjects)
-                .FirstOrDefaultAsync(s => s.UserId == request.StudentId && s.Status == SubscriptionStatus.Active, ct);
-
-            if (activeSub == null)
-                throw new InvalidOperationException("Student does not have an active subscription and cannot be enrolled.");
-
-            var enrollmentType = activeSub.Plan.Type == PlanType.PerSubject ? EnrollmentType.PerSubject : EnrollmentType.FullClass;
-            var subjectIds = enrollmentType == EnrollmentType.PerSubject 
-                ? activeSub.SubscriptionSubjects.Select(ss => ss.SubjectId).ToList() 
-                : new List<int>();
-
-            // 2. Check MaxCapacity
-            var currentCount = await _classRepo.GetEnrollmentCountAsync(request.ClassId, ct);
-            if (currentCount >= cls.MaxCapacity)
-                throw new InvalidOperationException($"Class {cls.Name} is at full capacity ({cls.MaxCapacity}).");
-
-            // 3. Check student not already enrolled in another class for same year (active or inactive)
-            var existing = await _context.StudentClasses
-                .Include(sc => sc.Class)
-                .Include(sc => sc.StudentClassSubjects)
-                .FirstOrDefaultAsync(sc => sc.StudentId == studentEntity.StudentId && sc.AcademicYear == request.AcademicYear, ct);
-
-            StudentClass enrollment;
-
-            if (existing != null)
+            return await ExecuteUnderPlacementLockAsync(async () =>
             {
-                if (existing.IsActive)
-                {
-                    throw new InvalidOperationException(
-                        $"Student is already enrolled in class '{existing.Class?.Name}' for academic year {request.AcademicYear}.");
-                }
+                var studentUser = await _userRepo.GetByIdAsync(request.StudentId, ct);
+                if (studentUser == null)
+                    throw new KeyNotFoundException($"Student {request.StudentId} not found.");
+                if (studentUser.Role.Name != "Student")
+                    throw new InvalidOperationException($"User {request.StudentId} is not a Student.");
 
-                // Reactivate and update
-                existing.IsActive = true;
-                existing.ClassId = request.ClassId;
-                existing.EnrollmentType = enrollmentType;
-                existing.EnrolledAt = DateTime.UtcNow;
-                existing.StudentClassSubjects.Clear();
+                // 1. Verify class exists and is active
+                var cls = await _classRepo.GetByIdWithGradeAsync(request.ClassId, ct)
+                    ?? throw new KeyNotFoundException($"Class {request.ClassId} not found.");
+                if (!cls.IsActive)
+                    throw new InvalidOperationException("Cannot enroll in an inactive class.");
 
-                if (enrollmentType == EnrollmentType.PerSubject && subjectIds.Any())
+                // Validate Student profile exists
+                var studentEntity = await _context.Students.FirstOrDefaultAsync(s => s.UserId == request.StudentId, ct);
+                if (studentEntity == null)
+                    throw new KeyNotFoundException($"Student profile for user {request.StudentId} not found.");
+
+                // Validate Student.GradeId == Class.GradeId
+                if (studentEntity.GradeId != cls.GradeId)
+                    throw new InvalidOperationException("Student belongs to a different educational level than this class.");
+
+                // 1.5 Fetch Active Subscription to determine EnrollmentType and Subjects
+                var activeSub = await _context.Subscriptions
+                    .Include(s => s.Plan)
+                    .Include(s => s.SubscriptionSubjects)
+                    .FirstOrDefaultAsync(s => s.UserId == request.StudentId && s.Status == SubscriptionStatus.Active, ct);
+
+                if (activeSub == null)
+                    throw new InvalidOperationException("Student does not have an active subscription and cannot be enrolled.");
+
+                var enrollmentType = activeSub.Plan.Type == PlanType.PerSubject ? EnrollmentType.PerSubject : EnrollmentType.FullClass;
+                var subjectIds = enrollmentType == EnrollmentType.PerSubject
+                    ? activeSub.SubscriptionSubjects.Select(ss => ss.SubjectId).ToList()
+                    : new List<int>();
+
+                // 2. Check MaxCapacity INCLUDING active Seat Holds under placement lock
+                var currentCount = await _classRepo.GetEnrollmentCountAsync(request.ClassId, ct);
+                var now = DateTime.UtcNow;
+                var activeHolds = await _context.HybridEnrollmentRequests
+                    .CountAsync(r => r.ConsumesSeat && r.IsOpen && r.ClassId == request.ClassId && (r.HoldUntilUtc == null || r.HoldUntilUtc > now), ct);
+
+                if (currentCount + activeHolds >= cls.MaxCapacity)
+                    throw new InvalidOperationException($"Class {cls.Name} is at full capacity ({cls.MaxCapacity}) including active seat holds.");
+
+                // 3. Check student not already enrolled in another class for same year (active or inactive)
+                var existing = await _context.StudentClasses
+                    .Include(sc => sc.Class)
+                    .Include(sc => sc.StudentClassSubjects)
+                    .FirstOrDefaultAsync(sc => sc.StudentId == studentEntity.StudentId && sc.AcademicYear == request.AcademicYear, ct);
+
+                StudentClass enrollment;
+
+                if (existing != null)
                 {
-                    foreach (var subjectId in subjectIds)
+                    if (existing.IsActive)
                     {
-                        existing.StudentClassSubjects.Add(new StudentClassSubject { SubjectId = subjectId });
+                        throw new InvalidOperationException(
+                            $"Student is already enrolled in class '{existing.Class?.Name}' for academic year {request.AcademicYear}.");
                     }
-                }
-                
-                await _studentClassRepo.UpdateAsync(existing, ct);
-                enrollment = existing;
-            }
-            else
-            {
-                // 4. Create new enrollment
-                enrollment = StudentClass.Enroll(studentEntity.StudentId, request.ClassId, request.AcademicYear, enrollmentType);
-                
-                if (enrollmentType == EnrollmentType.PerSubject && subjectIds.Any())
-                {
-                    foreach (var subjectId in subjectIds)
+
+                    // Reactivate and update
+                    existing.IsActive = true;
+                    existing.ClassId = request.ClassId;
+                    existing.EnrollmentType = enrollmentType;
+                    existing.EnrolledAt = DateTime.UtcNow;
+                    existing.StudentClassSubjects.Clear();
+
+                    if (enrollmentType == EnrollmentType.PerSubject && subjectIds.Any())
                     {
-                        enrollment.StudentClassSubjects.Add(new StudentClassSubject { SubjectId = subjectId });
+                        foreach (var subjectId in subjectIds)
+                        {
+                            existing.StudentClassSubjects.Add(new StudentClassSubject { SubjectId = subjectId });
+                        }
                     }
+
+                    await _studentClassRepo.UpdateAsync(existing, ct);
+                    enrollment = existing;
+                }
+                else
+                {
+                    // 4. Create new enrollment
+                    enrollment = StudentClass.Enroll(studentEntity.StudentId, request.ClassId, request.AcademicYear, enrollmentType);
+
+                    if (enrollmentType == EnrollmentType.PerSubject && subjectIds.Any())
+                    {
+                        foreach (var subjectId in subjectIds)
+                        {
+                            enrollment.StudentClassSubjects.Add(new StudentClassSubject { SubjectId = subjectId });
+                        }
+                    }
+
+                    await _studentClassRepo.AddAsync(enrollment, ct);
                 }
 
-                await _studentClassRepo.AddAsync(enrollment, ct);
-            }
-
-            // Reload for response
-            var loaded = await _studentClassRepo.GetByIdAsync(enrollment.StudentClassId, ct);
-            return new StudentClassDto(
-                loaded!.StudentClassId,
-                loaded.StudentId,
-                loaded.Student?.User?.FullName ?? "",
-                loaded.ClassId,
-                loaded.Class?.Name ?? "");
+                // Reload for response
+                var loaded = await _studentClassRepo.GetByIdAsync(enrollment.StudentClassId, ct);
+                return new StudentClassDto(
+                    loaded!.StudentClassId,
+                    loaded.StudentId,
+                    loaded.Student?.User?.FullName ?? "",
+                    loaded.ClassId,
+                    loaded.Class?.Name ?? "");
+            }, ct);
         }
 
         public async Task UnenrollStudentAsync(int studentClassId, CancellationToken ct = default)
         {
-            var enrollment = await _studentClassRepo.GetByIdAsync(studentClassId, ct)
-                ?? throw new KeyNotFoundException($"Enrollment {studentClassId} not found.");
+            await ExecuteUnderPlacementLockAsync(async () =>
+            {
+                var enrollment = await _studentClassRepo.GetByIdAsync(studentClassId, ct)
+                    ?? throw new KeyNotFoundException($"Enrollment {studentClassId} not found.");
 
-            enrollment.IsActive = false;
-            await _studentClassRepo.UpdateAsync(enrollment, ct);
+                if (!enrollment.IsActive)
+                    throw new KeyNotFoundException($"Active enrollment with ID {studentClassId} not found.");
+
+                enrollment.IsActive = false;
+                await _studentClassRepo.UpdateAsync(enrollment, ct);
+                return true;
+            }, ct);
+        }
+
+        private async Task<T> ExecuteUnderPlacementLockAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+        {
+            if (_context.Database.IsSqlServer())
+            {
+                var strategy = _context.Database.CreateExecutionStrategy();
+                return await strategy.ExecuteAsync(async () =>
+                {
+                    await using var tx = await _context.Database.BeginTransactionAsync(ct);
+                    try
+                    {
+                        await _context.Database.ExecuteSqlRawAsync(@"
+                            DECLARE @res int;
+                            EXEC @res = sp_getapplock
+                                @Resource = 'Masarak:AcademicPlacement',
+                                @LockMode = 'Exclusive',
+                                @LockOwner = 'Transaction',
+                                @LockTimeout = 5000;
+                            IF @res < 0
+                                THROW 50001, 'Unable to acquire academic placement lock.', 1;", ct);
+
+                        var res = await operation();
+                        await tx.CommitAsync(ct);
+                        return res;
+                    }
+                    catch
+                    {
+                        await tx.RollbackAsync(ct);
+                        throw;
+                    }
+                });
+            }
+            else
+            {
+                await _inMemoryPlacementLock.WaitAsync(5000, ct);
+                try
+                {
+                    return await operation();
+                }
+                finally
+                {
+                    _inMemoryPlacementLock.Release();
+                }
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════════════

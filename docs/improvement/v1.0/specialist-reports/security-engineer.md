@@ -1,0 +1,179 @@
+# Specialist Investigation Report: Security Engineer (`security-engineer`)
+
+## Invocation & Verification Telemetry
+
+| Field | Value |
+|---|---|
+| **RoleId** | `security-engineer` |
+| **Display Name** | Security Engineer |
+| **Engine / CLI** | agy |
+| **Model** | `` |
+| **Lane** | `qa` |
+| **Access Mode** | `READ_ONLY_EVIDENCE` (`--read-only`) |
+| **Loaded SKILL.md** | `.agents/skills/masarak-security-scanner/SKILL.md` |
+| **Skill SHA-256** | `06978F011B4810DE2BAF8F4C181A0C24F9F91AC86B5EA4E28BD826CB2B236610` |
+| **Session / Conversation ID** | `55734737-219c-4ca4-a9b8-f936d9e45434` |
+| **Relay Status** | `completed` (`readOnly=True`, `readOnlyViolation=True`) |
+| **Runner (`run-readonly.ps1`) Exit Code** | `1` |
+| **Git Tree Diff Before vs After Run** | Unchanged during run: `True` (pre-existing ENR-01 dirty tree causes Runner readOnlyViolation flag even with 0 edits by agent) |
+| **Artifact Directory** | `C:\Users\Geny\AppData\Local\Temp\masarak-workflow-20261203-030112-062` |
+
+---
+
+# COLLAB-01 Security & GitHub Publication Audit Report (Read-Only)
+
+**Role:** Masarak Security Engineer (`masarak-security-scanner`)  
+**Mode:** Strictly Read-Only Evidence Inspection (zero files modified, zero raw secrets printed)  
+**Scope:** Both worktrees (`Masarak` on `ai/sequential-setup` @ `9133194` vs `masarak-publish` on `publish/masarak-clean` @ `c5a4ad2` vs `origin/main` @ `afa2991`), plus Plan A, Plan B, and Plan C security release gates.  
+**Verification Note:** `run_command` could not connect to the terminal sandbox (`connecting to sandbox server: EOF`), so live CLI execution (`scan-secrets.mjs`, `git`, `dotnet test`) was not re-run in this session. All findings below are established directly from source/artifact file inspection (`read_file`) and existing saved verification reports.
+
+---
+
+## 1. GitHub Publication Security Audit (Both Worktrees & `origin/main`)
+
+### 1.1 Worktree Security & Drift Comparison
+
+| Dimension | `Masarak` (`ai/sequential-setup` @ `9133194` + dirty tree + 60 local commits) | `masarak-publish` (`publish/masarak-clean` @ `c5a4ad2` + 6 uncommitted SEC-01 files) | `origin/main` (`afa2991`) |
+|---|---|---|---|
+| **Historical Secrets in Git DAG** | Inherits `origin/main` (`f261b2d`) **plus** unpushed Agora credentials in local commits `6e8ff60` and `a57d6da` | Inherits `origin/main` (`f261b2d`, revoked SMTP); bypasses the 60 local commits (`6e8ff60`, `a57d6da`) | Contains historical commit `f261b2d` (`"smtp"`) with revoked Gmail SMTP credential |
+| **JWT Startup Key Validation (SEC-01B)** | **MISSING** — [ServiceCollectionExtensions.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Extensions/ServiceCollectionExtensions.cs#L15-L73) accepts the checked-in placeholder `SecretKey` in [appsettings.json](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/appsettings.json#L6-L12) | **PRESENT** (uncommitted) — `ValidateJwtSecretKey` rejects empty, `<32` byte, or placeholder keys ([ServiceCollectionExtensions.cs](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.API/Extensions/ServiceCollectionExtensions.cs#L24-L25), [L276-L306](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.API/Extensions/ServiceCollectionExtensions.cs#L276-L306)) | Missing |
+| **Default Admin Seeder (SEC-01A)** | **VULNERABLE** — hardcodes `"admin@masarak.com"` / `"Admin@12345!"` and prints it to stdout ([DatabaseSeeder.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Persistence/Seeders/DatabaseSeeder.cs#L23-L41)) | **HARDENED** — requires `InitialAdmin:Password` >= 12 chars via config/User Secrets; aborts weak/default seeding ([DatabaseSeeder.cs](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.Infrastructure/Persistence/Seeders/DatabaseSeeder.cs#L25-L70)) | Vulnerable |
+| **Exception 403/500 Hygiene** | **GAP** — [GlobalExceptionMiddleware.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Extensions/GlobalExceptionMiddleware.cs#L17-L54) does not catch `UnauthorizedAccessException` (falls into HTTP 500; `#if DEBUG` returns `ex.ToString()`) | **HARDENED** (uncommitted) — catches `UnauthorizedAccessException` with constant HTTP 403 message ([GlobalExceptionMiddleware.cs](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.API/Extensions/GlobalExceptionMiddleware.cs#L41-L49)) | Unhardened |
+| **`LiveSessionHub` Authorization & Room Lifecycle** | **VULNERABLE** — unhardened hub with empty `PerSubject` bypass (`!s.SubscriptionSubjects.Any()`) ([LiveSessionHub.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Hubs/LiveSessionHub.cs#L246-L247)) | **CHANGES_REQUESTED** (uncommitted) — fixes empty `PerSubject` (`L716`) and adds `RoomState`/`TransportGroupName`, but held by Codex Cycle 3 ([SEC-01-v1.6-CODEX-FINAL-REVIEW.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SEC-01-v1.6-CODEX-FINAL-REVIEW.md#L10-L34)) | Pre-hardening |
+| **`.gitignore` Artifact Protection** | **INCOMPLETE** (13 lines) — misses `node-v*`, `wwwroot/uploads/*`, `1-trace.network`, `scratch/`, `report.json`, `Postman/newman/` ([.gitignore](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/.gitignore)) | **EXPANDED** (34 lines) — ignores `**/node-v*`, `wwwroot/uploads/*`, `1-trace.network`, `scratch/`, `report.json`, `Postman/newman/`, `Postman/*_Report.html`; still omits `Postman/generate_phase*.js`, `ApplicationLayer_AllCode.txt`, `*.sql` ([.gitignore](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/.gitignore)) | Minimal |
+| **Feature Scope** | Has `ENR-01` (`HybridEnrollmentService.cs`, migrations, tests), `EXM-01` diagnostics, frontend specs ([clean-source-code-diff.txt](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/scratch/collab01-preflight/clean-source-code-diff.txt)) | Has `Masarak.Tests` (80 SEC-01 tests + `JwtValidationTests` + `DatabaseSeederSecurityTests`), **lacks** `ENR-01` and frontend updates | Legacy skeleton |
+
+> [!CAUTION]
+> Neither worktree is currently in a publishable state: `ai/sequential-setup` lacks SEC-01A/B/C and `.gitignore` protections while carrying unpushed Agora secrets in local commits, and `publish/masarak-clean` holds 6 uncommitted files with a standing `CHANGES_REQUESTED` verdict and lacks `ENR-01`.
+
+---
+
+### 1.2 Classification of `scan-secrets.mjs --repo` & Repository Hygiene Findings
+
+#### Scanner Boundary Note
+Per [scan-secrets.mjs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/scripts/security/scan-secrets.mjs#L20-L147), the script is a deterministic single-line regex scanner (`SECRET_PATTERNS`) that skips `IGNORED_PATHS` (`node_modules`, `.git`, `bin`, `obj`, `dist`, `scratch`, `skills-lock.json`, `package-lock.json`, `scan-secrets.mjs`) and known `PLACEHOLDER_PATTERNS` (`canary-test-placeholder`, `YOUR_API_KEY`, `mock-test-secret-fixture`, `REPLACE_IN_PRODUCTION`, `placeholder`, `CHANGE_ME`). It does **not** scan Git commit history, does **not** perform entropy analysis, and does **not** replace `gitleaks` / `trufflehog`.
+
+#### Finding Classification Matrix
+
+| Category | Artifact / Symbol | Evidence Location | Classification Rationale & Residual Risk |
+|---|---|---|---|
+| **False Positive** | `showPassword` / `showNewPassword` | [login.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/auth/login/login.ts#L21), [signup.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/auth/signup/signup.ts#L26-L27), [reset-password-component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/auth/reset-password-component/reset-password-component.ts#L27) | Angular UI visibility-toggle boolean `signal(false)` — not a credential. |
+| **False Positive** | `TemporaryPassword` / `AdminUsersController` | [AdminUsersController.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/AdminUsersController.cs#L272-L299) | `GenerateTemporaryPassword()` generates a random 12-char password at runtime via `RandomNumberGenerator.Create()`. No hardcoded secret in code (separate runtime issue: returns plaintext in HTTP 200 and `alert()`). |
+| **False Positive (Placeholder)** | `appsettings.json` placeholders (`sk_test_placeholder`, `pk_test_placeholder`, `whsec_placeholder`, `gemini_placeholder`, `REPLACE_IN_PRODUCTION`) | [appsettings.json](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/appsettings.json#L27-L50) | Sanitized placeholder values. **Caveat:** `"SecretKey": "REPLACE_WITH_A_256BIT_RANDOM_KEY_IN_PRODUCTION_USE_ENV_VARIABLE"` (`L7`) is only safe on `publish/masarak-clean` where `ValidateJwtSecretKey` blocks startup; on `ai/sequential-setup` it is actively dangerous because startup does not reject it. |
+| **Synthetic Test String** | `Masarak.Tests` security & hybrid test fixtures | [DatabaseSeederSecurityTests.cs](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.Tests/UnitTests/Security/DatabaseSeederSecurityTests.cs#L66-L180), [JwtValidationTests.cs](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.Tests/UnitTests/Security/JwtValidationTests.cs#L37-L62), [HybridEnrollmentTests.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs#L1295-L1305) | Deliberate non-live unit/integration test strings (`"whsec_test_masarak_enr01_secret"`, `"sk_test_masarak_non_live"`, `"CHANGEME_..."`, `"Super#Secret#Password#2026"`). |
+| **Synthetic / Dev Seed Password** | Dev/test teacher & student seed passwords | [DatabaseSeeder.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Persistence/Seeders/DatabaseSeeder.cs#L164-L198), [DevController.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/DevController.cs#L59) | Non-production test seed accounts (`Teacher@123!`, `Student@123!`). *(Contrast with `DatabaseSeeder.SeedAdminUserAsync` `"Admin@12345!"` on `ai/sequential-setup`, which is a **Critical** live backdoor if deployed.)* |
+| **Real Risk (Historical Remote)** | `origin/main` commit `f261b2d` (`"smtp"`) | [SECURITY_TRIAGE_REPORT-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SECURITY_TRIAGE_REPORT-v1.0.md#L33-L36), [SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md#L14) | Real Gmail SMTP App Password (`su** ** ** ox`) and email (`ah***69@gmail.com`) already committed to `origin/main`. Owner confirmed revocation on Nov 20, 2026; historical commit remains in `origin/main` DAG. |
+| **Real Risk (Unpushed Local History)** | Local commits `6e8ff60` & `a57d6da` on `ai/sequential-setup` | [SECURITY_TRIAGE_REPORT-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SECURITY_TRIAGE_REPORT-v1.0.md#L47-L52), [GIT_PUBLICATION_PLAN-v1.1.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/GIT_PUBLICATION_PLAN-v1.1.md#L37) | Real Agora `AppId` (`1c***85`) and `AppCertificate` (`80***34`) in `Masarak.API/appsettings.json`. Unpushed — pushing `ai/sequential-setup` would leak live/active Agora credentials. |
+| **Real Risk / Unsanitized Artifact** | `Postman/generate_phase*.js`, `report.json`, `1-trace.network` | [SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md#L20), [GIT_PUBLICATION_PLAN-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/GIT_PUBLICATION_PLAN-v1.0.md#L73-L74) | `report.json` contains historical (June 2026 expired) Newman JWTs; `1-trace.network` contains raw HTTP trace traffic/headers/tokens; `Postman/generate_phase*.js` is legacy test-generation code not excluded by `.gitignore`. Must not be published. |
+| **Real Risk / PII & Hygiene Blocker** | `masarak_seed_data.sql`, `ApplicationLayer_AllCode.txt`, `node-v22.14.0-win-x64` | [SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SEC-01-PUBLICATION-RISK-REGISTER-v1.0.md#L21-L22), [.gitignore](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/.gitignore#L18-L34) | `masarak_seed_data.sql` risks leaking user records/hashes/PII (ignored by neither `.gitignore`); `ApplicationLayer_AllCode.txt` breaks `git diff --check`; `node-v22.14.0-win-x64` bloats repo (~115 MiB). |
+
+---
+
+### 1.3 Candidate Publication Strategy, Credential Rotation, and Blocked Operations
+
+#### Recommended Publication Strategy
+1. **Repository Visibility:** Keep the GitHub repository **PRIVATE** until all publication gates, SEC-01/Plan A/B/C blockers, and full-history secret scans pass.
+2. **Branch Strategy Choice:**
+   - **Option A — Preserve `publish/masarak-clean` ancestry (`origin/main` @ `afa2991`) (Recommended ONLY for private internal collaboration / PR continuity):**
+     - Build the release candidate strictly in an isolated worktree from `publish/masarak-clean` (never `ai/sequential-setup`), landing SEC-01 Cycle 3 remediation + verified `ENR-01`/Plan B/Plan C fixes via explicit file allowlists.
+     - Explicitly exclude and add `.gitignore` rules for `Postman/generate_phase*.js`, `ApplicationLayer_AllCode.txt`, `masarak_seed_data.sql`, `node-v22.14.0-win-x64`, `report.json`, `1-trace.network`, `scratch/`, and `Masarak.API/wwwroot/uploads/*`.
+     - **Accepted caveat:** `f261b2d` (revoked SMTP) remains in `origin/main` ancestor history.
+   - **Option B — Fresh Clean Orphan Root Branch (Mandatory if publishing publicly, handing off externally, or enforcing zero-secret DAG history):**
+     - Synthesize a fresh `--orphan` commit from the verified, sanitized tree (post-SEC-01 + Plan A/B/C fixes) so `f261b2d`, `6e8ff60`, and `a57d6da` are completely absent from the published Git DAG.
+
+#### Credential Rotation Checklist
+- **Before Publish:**
+  1. **Google SMTP (`ah***69@gmail.com` / `su** ** ** ox`):** Confirmed revoked Nov 20, 2026; verify no active legacy App Password remains and issue a new one only in runtime env / `.NET User Secrets` (`SmtpSettings__Password`).
+  2. **Agora (`AppId` `1c***85`, `AppCertificate` `80***34`):** Rotate/cycle primary and secondary App Certificates in Agora Console (even though unpushed, they exist in local Git history and backups); store via `Agora__AppId` / `Agora__AppCertificate`.
+  3. **JWT Signing Secret:** Generate a new >=256-bit cryptographically random secret (`JwtSettings__SecretKey`); never use `appsettings.json`.
+  4. **Initial Admin Account:** Purge `"Admin@12345!"` everywhere; rotate any existing DB admin password seeded with it and provision via `InitialAdmin__Password` (>= 12 chars).
+  5. **Stripe & AI/Storage Keys:** Verify `appsettings.json` keeps placeholders only; rotate any dev/test Stripe/Gemini/Azure keys if ever captured in `appsettings.Development.json` or `1-trace.network`.
+- **After Publish:**
+  1. Run a compiled AST + entropy scanner (`gitleaks detect` / `trufflehog`) across the entire published commit graph (`--log-opts="--all"`), plus `node scripts/security/scan-secrets.mjs`.
+  2. Enable GitHub **Secret Scanning** and **Push Protection** on the repository before opening PRs or granting external access.
+
+#### Blocked Operations (Hard Stop)
+- **BLOCKED:** `git push` from `ai/sequential-setup` or any branch descended from `6e8ff60` / `a57d6da`.
+- **BLOCKED:** Blanket `git add -A` / `git add .` on `Masarak` (would stage `masarak_seed_data.sql`, `ApplicationLayer_AllCode.txt`, `1-trace.network`, `report.json`, `Postman/generate_phase*.js`, `node-v22.14.0-win-x64`, `wwwroot/uploads/`).
+- **BLOCKED:** Switching GitHub visibility to **Public** while `f261b2d` is in `main` or while Plan A/B/C Critical/High blockers remain open.
+- **BLOCKED:** `git reset --hard`, `git clean -fd`, `git push --force` without explicit owner authorization ([AGENTS.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/AGENTS.md)).
+
+---
+
+## 2. Security Release Blockers (Plan A, Plan B, Plan C)
+
+### 2.1 Plan A — Hybrid Enrollment, Stripe Payments & LiveSessionHub
+
+| Severity | Finding | Verified Source Evidence |
+|---|---|---|
+| **Critical** | **Seat-Hold Expiry vs Stripe Checkout Expiry Mismatch:** Local hold expires in 30 min while Stripe Checkout `ExpiresAt` is 32 min (min 31 min in `StripeService`). Between min 30 and 32, `AcademicService` and `HybridEnrollmentService` stop counting the hold, allowing another placement to take the seat while Stripe still collects payment. | [HybridEnrollmentService.cs:215, 292](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/HybridEnrollmentService.cs#L215), [StripeService.cs:94-99](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/StripeService.cs#L94-L99), [AcademicService.cs:416](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AcademicService.cs#L416) |
+| **Critical** | **`PaidReview` Accepts Unverified Payments:** `PaidReview` section selection accepts a local `PaymentStatus.Completed` record with no `StripeSessionId`, and when an ID exists it checks only `PaymentStatus == "paid"` without verifying `Status == "complete"`, amount, currency, or customer/request correlation. | [HybridEnrollmentService.cs:1147-1173](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/HybridEnrollmentService.cs#L1147-L1173) |
+| **Critical** | **`Refunded` Verification & Terminal-State Bypass:** `VerifyRefundAndCancellationAsync` returns `true` solely from a refunded `PaymentIntent` if `stripeSubscriptionId` is missing (skipping recurring cancellation check). Additionally, `ExecuteSettlementUnderLockAsync` only short-circuits `Confirmed`, allowing a late webhook or `/verify` call to reactivate a `Refunded` request. | [StripeService.cs:274-306](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/StripeService.cs#L274-L306), [HybridEnrollmentService.cs:799](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/HybridEnrollmentService.cs#L799), [ENR-01-RELEASE-REVIEW-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/ENR-01-RELEASE-REVIEW-v1.0.md#L10) |
+| **High** | **Stripe Webhook & Browser Return Missing Field/Ownership Checks:** Webhook & settlement paths accept `paid` when `session.Status` is null/empty; hybrid settlement skips currency/amount validation when fields are absent; legacy `SubscriptionService` webhook/verify skips amount/currency checks entirely. Browser return in `HybridEnrollmentService` still accepts `RequestedByUserId == callerUserId` after a parent is unlinked, and allows any other linked parent to verify another purchaser's session. Also `SubscriptionService.VerifyCheckoutSessionAsync(string)` passes `callerUserId: 0` bypassing ownership if invoked. | [HybridEnrollmentService.cs:581-590, 623-670](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/HybridEnrollmentService.cs#L581-L590), [SubscriptionService.cs:98-99, 114-140, 188-271](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/SubscriptionService.cs#L98-L99) |
+| **High** | **`LiveSessionHub` Room-Generation Race & Unverified Interleavings:** `ai/sequential-setup` has the unhardened hub (no `RoomState`, global `_whiteboardPermissions`). `publish/masarak-clean` has `RoomState`/`TransportGroupName`, but holds Codex `CHANGES_REQUESTED` due to whiteboard/permission interleaving risks and unverified concurrent barrier tests (`T_SEC_ROOM_06..09`); additionally `GrantWhiteboardAccess:605` calls `GetOrCreateActiveRoom` even when no room is active. | [Masarak LiveSessionHub.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Hubs/LiveSessionHub.cs), [masarak-publish LiveSessionHub.cs:605](file:///D:/ITI/MVC/final%20project/Masarak/masarak-publish/Masarak.API/Hubs/LiveSessionHub.cs#L605), [SEC-01-v1.6-CODEX-FINAL-REVIEW.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/SEC-01-v1.6-CODEX-FINAL-REVIEW.md#L10-L34) |
+| **High** | **Empty `PerSubject` Bypass & Inconsistent Subject Authorization:** `LiveSessionHub` (`Masarak` worktree) and `SessionService.GetStudentSessionByIdAsync` (both worktrees) treat an empty `PerSubject` `SubscriptionSubjects` collection as covering **every** subject (`!s.SubscriptionSubjects.Any()`). `AttendanceService.BuildSubjectAttendance` filters only by `StudentClassSubjects` without intersecting `SubscriptionSubjects`, exposing attendance summaries for excluded subjects. | [LiveSessionHub.cs:247](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Hubs/LiveSessionHub.cs#L247), [SessionService.cs:315-316](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/SessionService.cs#L315-L316), [AttendanceService.cs:184-189](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AttendanceService.cs#L184-L189) |
+
+---
+
+### 2.2 Plan B — `EXM-01` Assessment Integrity & `FileUpload` Storage Risk
+
+| Severity | Finding | Verified Source Evidence |
+|---|---|---|
+| **Critical (`P0-1`)** | **Missing Enrollment & `PerSubject` Authorization on Exams/Assignments:** `StartExamAttemptAsync` performs **zero** `StudentClasses`, `StudentClassSubjects`, or `SubscriptionSubjects` checks — any student with any active subscription can start any published `examId`. `GetOpenExamsForStudentAsync` and `SubmitAssignmentAsync` also ignore `PerSubject` subject restrictions and class enrollment. | [AssessmentService.cs:594-669](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AssessmentService.cs#L594-L669), [EXM-01-DIAGNOSTICS-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/EXM-01-DIAGNOSTICS-v1.0.md#L40) |
+| **Critical (`P0-2`)** | **Cross-Exam `QuestionId` Injection in `SaveAnswerAsync` & `SubmitExamAsync`:** `SaveAnswerAsync` accepts `request.QuestionId` without verifying `Question.ExamId == attempt.ExamId`, and `SubmitExamAsync` auto-grades every `StudentAnswer` by `ans.Question` — enabling score inflation by submitting answers to known questions from other exams. | [AssessmentService.cs:682-721](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AssessmentService.cs#L682-L721) |
+| **High (`P0-3`)** | **Premature `CorrectAns` Disclosure:** `GetStudentExamResultAsync` returns `a.Question.CorrectAns` as soon as `attempt.Status == StudentExamStatus.Graded`, which occurs immediately on `SubmitExamAsync` for auto-graded exams before `Exam.EndTime`. | [AssessmentService.cs:726, 744-759](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AssessmentService.cs#L744-L759) |
+| **High (`P0-4`)** | **Cross-Subject Question Bank Cloning IDOR:** `AddQuestionsFromBankToExamAsync` imports any `QuestionBankIds` where `ExamId == null` without validating `bq.SubjectId == exam.TeachingAssignment.SubjectId`. | [AssessmentService.cs:468-472](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AssessmentService.cs#L468-L472) |
+| **High (`P0-5`, `P0-6`)** | **Disabled Time Window, Missing Submit Deadline, Pre-Published & Mutatable Exams:** `StartExamAttemptAsync:647-648` comments out `StartTime`/`EndTime` check; `ExamRepository.GetOpenExamsForClassAsync:35-45` ignores `DateTime now`; `SubmitExamAsync` omits `_timerEnforcer.IsWithinTimeWindow(attempt)`. `Exam.Create()` hardcodes `ExamStatus.Published` with 0 questions, and question add/update/delete routes ignore route `examId`/`subjectId` and allow mutations after attempts exist. | [AssessmentService.cs:646-648, 702-712](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AssessmentService.cs#L646-L648), [ExamRepository.cs:35-45](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Persistence/Repositories/ExamRepository.cs#L35-L45), [Exam.cs:51](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Domain/Entities/Exam.cs#L51), [TeacherAssessmentController.cs:125-173](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/TeacherAssessmentController.cs#L125-L173) |
+| **Critical / High (`FileUpload`)** | **Unvalidated File Uploads Served Publicly from `wwwroot/uploads`:** When `AzureBlobStorage` is unconfigured (`appsettings.json`), `LocalFileStorageService.UploadAsync` writes `{Guid}_{Path.GetFileName(fileName)}` to `wwwroot/uploads/{containerName}` and `Program.cs` serves `wwwroot/` publicly with `app.UseStaticFiles()`. `SubmitAssignment` and `SaveAnswer` perform **zero** extension allowlist, MIME/magic-byte validation, or size limits (`UploadContentFile` checks size only). `GenerateSignedDownloadUrlAsync` returns the same unauthenticated static URL. **Impacts:** (1) **Stored XSS** via `.html`/`.svg`/`.js` on the API origin (exposing `localStorage` JWTs); (2) **Unauthenticated PII/exam/content leakage** for `assignments`, `exam-answers`, and `content-documents`. | [LocalFileStorageService.cs:22-59](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/LocalFileStorageService.cs#L22-L59), [Program.cs:140](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Program.cs#L140), [StudentAssessmentController.cs:37-51, 73-87](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/StudentAssessmentController.cs#L37-L51), [ContentController.cs:55-74](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/ContentController.cs#L55-L74) |
+
+---
+
+### 2.3 Plan C — Auth, JWT, CORS, Dev Endpoints & Boundary Controls
+
+| Severity | Finding | Verified Source Evidence |
+|---|---|---|
+| **Critical** | **Anonymous Admin / Teacher Self-Registration Privilege Escalation:** `POST /api/auth/register` (`[AllowAnonymous]`) accepts any `Role` in `db.Roles` (`Admin`, `Teacher`, `Student`, `Parent`) with zero allowlist check and immediately mints an active JWT for that role. Any unauthenticated user can self-register as `Admin`. | [AuthController.cs:25-36](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/AuthController.cs#L25-L36), [AuthDTOs.cs:26-28](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Application/DTOs/AuthDTOs.cs#L26-L28), [AuthService.cs:39-70](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AuthService.cs#L39-L70) |
+| **Critical** | **Missing JWT Key Validation & Default Admin Backdoor on `ai/sequential-setup`:** Main worktree omits `ValidateJwtSecretKey` (allowing token signing/forging with the checked-in placeholder string) and seeds `"admin@masarak.com"` / `"Admin@12345!"` on startup. *(Fixed on `publish/masarak-clean` via SEC-01A/B, must be unified.)* | [ServiceCollectionExtensions.cs:15-73](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Extensions/ServiceCollectionExtensions.cs#L15-L73), [DatabaseSeeder.cs:23-41](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Persistence/Seeders/DatabaseSeeder.cs#L23-L41) |
+| **High** | **Unauthenticated Destructive `DevController`:** `api/dev/seed-massive` and `DELETE /api/dev/clean-junk` have **no `[Authorize]` attribute** and execute `ExecuteDeleteAsync()` across 13 core tables (including `Users`, `Exams`, `Submissions`, `Attendances`). Protection relies solely on `_env.IsDevelopment()` in the constructor; any host accidentally booted with `ASPNETCORE_ENVIRONMENT=Development` exposes anonymous full-DB wipe. | [DevController.cs:19-37, 199-217](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/DevController.cs#L19-L37) |
+| **High** | **JWTs in `localStorage` + SignalR Query-String Token + Permissive CORS/Host Config:** `AuthStateService` and `authInterceptor` store `masarak_access_token` and `masarak_refresh_token` in `localStorage` (vulnerable to XSS such as `wwwroot/uploads` HTML/SVG or raw `[innerHTML]`). SignalR receives JWT via `?access_token=` on `/hubs/*` (requires proxy log redaction and TLS). `AllowedHosts: "*"` and `AllowAnyMethod().AllowAnyHeader().AllowCredentials()` need strict production origin/host pinning. | [auth-state-service.ts:4-5, 30-31](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/core/services/auth-state-service.ts#L4-L5), [auth.interceptor.ts:10](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/core/interceptors/auth.interceptor.ts#L10), [ServiceCollectionExtensions.cs:59-68](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Extensions/ServiceCollectionExtensions.cs#L59-L68), [Program.cs:87-92](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Program.cs#L87-L92), [appsettings.json:13-19, 51](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/appsettings.json#L13-L19) |
+| **Medium** | **Weak Password-Reset Token, Account Enumeration & Admin Reset Session Persistence:** `ForgotPasswordAsync` leaks account existence (`"No account found..."`) and generates an 8-hex-char (32-bit) token with no rate limiting on `/api/auth/*`. `AdminUsersController.ResetPassword` returns plaintext passwords in HTTP 200 and does **not** revoke active refresh tokens (`CascadeRevokeAsync`). | [AuthService.cs:189-195](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Infrastructure/Services/AuthService.cs#L189-L195), [AdminUsersController.cs:271-287](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/AdminUsersController.cs#L271-L287) |
+| **Medium** | **Error Disclosure & `Forbid(ex.Message)` Misuse:** `ParentReportsController` catches `Exception` and returns raw `ex.Message` in HTTP 500; `ParentController.ChangeChildSubscription` calls `Forbid(ex.Message)` (treating an error message as an ASP.NET authentication scheme name, causing a 500 exception). | [ParentReportsController.cs:37, 53, 68, 92](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/ParentReportsController.cs#L37), [SecuredControllers.cs:218](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/SecuredControllers.cs#L218) |
+
+---
+
+## 3. Mandatory Security Regression Tests (Pre-Production / Pre-Integration Gate)
+
+All suites below must run and pass (exit code `0`) on the unified release candidate **before** any integration sign-off or public/production deployment:
+
+1. **Publication & Secret Gates**
+   - `T_PUB_SCAN_01`: `node scripts/security/scan-secrets.mjs --diff` and full-repo scan exit `0` with zero unmasked findings.
+   - `T_PUB_HIST_02`: Compiled history scanner (`gitleaks detect` / `trufflehog`) across the entire candidate branch history reports zero live credentials, private keys, or unignored `.sql`/`.network`/Newman dumps.
+   - `T_PUB_DIFF_03`: `git diff --check` exits `0` with zero untracked transient/binary artifacts (`node-v*`, `wwwroot/uploads/*`, `report.json`, `1-trace.network`).
+
+2. **Plan A Security Regression Tests**
+   - `T_ENR_SEC_02`: Stripe webhook & browser `/verify` reject `session.Status != "complete"` (including null/empty), currency mismatch, amount mismatch, missing amount/currency fields, and `mock_session_*` in non-dev.
+   - `T_ENR_SEC_03`: Browser `/verify` rejects unlinked prior purchaser (`RequestedByUserId` after unlink) and rejects a different linked parent verifying another purchaser's session.
+   - `T_ENR_SEC_04`: `ConfirmRefund` fails closed unless **both** full `PaymentIntent` refund **and** recurring Stripe subscription cancellation are confirmed; `Refunded` state is terminal and cannot be reactivated by replayed webhook or `/verify`.
+   - `T_ENR_SQL_11`: Seat hold remains occupied (or checkout expires strictly <= local hold expiry) so concurrent admin placement / second checkout cannot oversell capacity while Stripe checkout is still open.
+   - `T_SEC_ROOM_10..12` *(barrier-controlled concurrency)*: Prove under deterministic synchronization barriers that (a) `DrawWhiteboard` in-flight across room retirement cannot deliver to generation `N+1`, (b) `GrantWhiteboardAccess`/`RevokeWhiteboardAccess` do not create phantom rooms or leak notifications across generations, and (c) exceptions while holding `room.Gate` release both `Gate` and lease without deadlock or orphan rooms.
+   - `T_ENR_SUB_01`: Empty `PerSubject` (`SubscriptionSubjects` empty) is **denied** across `LiveSessionHub`, `SessionService.GetStudentSessionByIdAsync`, and `AttendanceService.BuildSubjectAttendance`, and `AttendanceService` intersects `StudentClassSubjects` with active `SubscriptionSubjects`.
+
+3. **Plan B (`EXM-01` & `FileUpload`) Security Regression Tests**
+   - `T_EXM_SEC_01` (`P0-1`): Unenrolled student, wrong-class student, and `PerSubject` student lacking the exam/assignment subject receive `403 Forbidden` on `GetOpenExams`, `StartExamAttempt`, and `SubmitAssignment`.
+   - `T_EXM_SEC_02` (`P0-2`): `SaveAnswerAsync` rejects any `QuestionId` where `Question.ExamId != attempt.ExamId`, and `SubmitExamAsync` never scores out-of-exam questions.
+   - `T_EXM_SEC_03` (`P0-3`): `GetStudentExamResultAsync` withholds `CorrectAns` until `Exam.EndTime <= utcNow` (or explicit teacher release / `Closed`).
+   - `T_EXM_SEC_04` (`P0-4`..`P0-6`): Cross-subject bank cloning fails (`403`/`400`); out-of-window `StartExam` and post-`ExpiresAt` `SubmitExam` fail closed; `Exam.Create()` starts in `Draft` and rejects question mutations once attempts exist.
+   - `T_UPL_SEC_01`: `SubmitAssignment`, `SaveAnswer`, `UploadContentFile`, and `UploadAvatar` reject `.html`, `.svg`, `.js`, `.exe`, double extensions, mismatched magic bytes, and oversized files; private uploads (`assignments`, `exam-answers`, `content-documents`) are **not** served unauthenticated under `/uploads/*` and require authenticated entitlement checks before download.
+
+4. **Plan C (Auth, JWT, Dev Endpoints & Error Handling) Regression Tests**
+   - `T_AUTH_REG_01`: `POST /api/auth/register` with `Role = "Admin"` or `Role = "Teacher"` (case-insensitive) is rejected with `400`/`403` and creates zero database rows or tokens.
+   - `T_SEC_JWT_01..05` & `T_SEC_ADM_01..06`: Executed against the **unified candidate branch** (verifying `ValidateJwtSecretKey` and `DatabaseSeederSecurityTests` are active in the main codebase, not only in `masarak-publish`).
+   - `T_AUTH_DEV_01`: `DevController` (`/api/dev/seed-massive`, `/api/dev/clean-junk`) is excluded from non-Development builds/routes (`404`) and requires `AdminOnly` even in Development.
+   - `T_AUTH_RST_01`: `ForgotPassword` returns constant generic response for unknown emails; reset tokens have >= 128-bit cryptographic entropy; admin `ResetPassword` revokes active refresh tokens and requires password change on next login; auth endpoints enforce rate limiting.
+   - `T_ERR_SEC_01`: `GlobalExceptionMiddleware`, `ParentReportsController`, and `ParentController.ChangeChildSubscription` return sanitized `403`/`500` JSON with zero `ex.Message`/`ex.ToString()` leakage on unhandled exceptions.
+
+---
+
+### Suggested Next Steps (Awaiting Human Decision)
+1. **Unify SEC-01A/B/C + Cycle 3 fixes into a single clean publication candidate** (and decide between private ancestry-preserving `publish/masarak-clean` vs fresh `--orphan` root).
+2. **Immediately rotate Agora credentials** (`AppId` `1c***85` / `AppCertificate` `80***34`) and enforce `LocalFileStorageService` + `AuthController.Register` + `DevController` fixes prior to any shared staging or GitHub push.

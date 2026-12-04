@@ -10,6 +10,11 @@ import {
   AdminActivateRequest,
   PagedResult,
   SubscriptionFilter,
+  CheckoutOptionsDto,
+  HybridEnrollmentState,
+  HybridEnrollmentAdminDto,
+  ResolveHybridEnrollmentRequest,
+  HybridVerifyResult,
 } from '../models/subscription.model';
 import { environment } from '../../../environments/environment';
 
@@ -24,13 +29,46 @@ export class SubscriptionApiService {
     return this.http.get<PlanDto[]>(this.planBase);
   }
 
-  // ── Checkout ────────────────────────────────────────────────────────────────
-  initiateCheckout(planId: number): Observable<CheckoutResult> {
-    const body: InitiateCheckoutRequest = {
-      planId,
-      successUrl: environment.stripeSuccessUrl,
-      cancelUrl: environment.stripeCancelUrl,
-    };
+  // ── Checkout & Hybrid Options (ENR-01) ──────────────────────────────────────
+  getCheckoutOptions(
+    planId: number,
+    childStudentId?: number,
+    subjectIds?: number[],
+    weekStart?: string
+  ): Observable<CheckoutOptionsDto> {
+    let params = new HttpParams().set('planId', planId.toString());
+    if (childStudentId) {
+      params = params.set('childStudentId', childStudentId.toString());
+    }
+    if (subjectIds && subjectIds.length > 0) {
+      subjectIds.forEach((id) => {
+        params = params.append('subjectIds', id.toString());
+      });
+    }
+    if (weekStart) {
+      params = params.set('weekStart', weekStart);
+    }
+    const token = localStorage.getItem('masarak_access_token');
+    const headers = token
+      ? new HttpHeaders({ Authorization: `Bearer ${token}` })
+      : new HttpHeaders();
+
+    return this.http.get<CheckoutOptionsDto>(`${this.base}/checkout/options`, { params, headers });
+  }
+
+  initiateCheckout(requestOrPlanId: number | InitiateCheckoutRequest): Observable<CheckoutResult> {
+    const body: InitiateCheckoutRequest =
+      typeof requestOrPlanId === 'number'
+        ? {
+            planId: requestOrPlanId,
+            successUrl: environment.stripeSuccessUrl,
+            cancelUrl: environment.stripeCancelUrl,
+          }
+        : {
+            ...requestOrPlanId,
+            successUrl: requestOrPlanId.successUrl || environment.stripeSuccessUrl,
+            cancelUrl: requestOrPlanId.cancelUrl || environment.stripeCancelUrl,
+          };
 
     const token = localStorage.getItem('masarak_access_token');
     const headers = token
@@ -38,6 +76,19 @@ export class SubscriptionApiService {
       : new HttpHeaders();
 
     return this.http.post<CheckoutResult>(`${this.base}/checkout`, body, { headers });
+  }
+
+  verifyCheckoutSession(sessionId: string): Observable<HybridVerifyResult> {
+    const token = localStorage.getItem('masarak_access_token');
+    const headers = token
+      ? new HttpHeaders({ Authorization: `Bearer ${token}` })
+      : new HttpHeaders();
+
+    return this.http.post<HybridVerifyResult>(
+      `${this.base}/checkout/verify?sessionId=${encodeURIComponent(sessionId)}`,
+      { sessionId },
+      { headers }
+    );
   }
 
   // ── User subscription ───────────────────────────────────────────────────────
@@ -72,5 +123,36 @@ export class SubscriptionApiService {
   /** POST /api/subscriptions/admin/cancel/{id} */
   adminCancel(subscriptionId: number, reason: string): Observable<void> {
     return this.http.post<void>(`${this.base}/admin/cancel/${subscriptionId}`, { reason });
+  }
+
+  /** GET /api/admin/hybrid-enrollments */
+  getHybridEnrollments(
+    gradeId?: number,
+    academicYear?: number,
+    status?: HybridEnrollmentState,
+    page: number = 1,
+    pageSize: number = 20
+  ): Observable<PagedResult<HybridEnrollmentAdminDto>> {
+    let params = new HttpParams()
+      .set('page', page.toString())
+      .set('pageSize', pageSize.toString());
+    if (gradeId != null) params = params.set('gradeId', gradeId.toString());
+    if (academicYear != null) params = params.set('academicYear', academicYear.toString());
+    if (status) params = params.set('status', status);
+
+    return this.http.get<PagedResult<HybridEnrollmentAdminDto>>(
+      `${environment.apiUrl}/admin/hybrid-enrollments`,
+      { params }
+    );
+  }
+
+  /** POST /api/admin/hybrid-enrollments/resolve */
+  resolveHybridEnrollment(
+    request: ResolveHybridEnrollmentRequest
+  ): Observable<HybridEnrollmentAdminDto> {
+    return this.http.post<HybridEnrollmentAdminDto>(
+      `${environment.apiUrl}/admin/hybrid-enrollments/resolve`,
+      request
+    );
   }
 }

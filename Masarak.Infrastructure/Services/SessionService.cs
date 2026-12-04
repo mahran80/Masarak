@@ -228,11 +228,38 @@ namespace Masarak.Infrastructure.Services
             var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == userId, ct)
                 ?? throw new KeyNotFoundException("Student profile not found for this user.");
 
-            var enrollment = await _studentClassRepo.GetByStudentAndYearAsync(student.StudentId, academicYear, ct)
+            var enrollment = await _context.StudentClasses
+                .Include(sc => sc.StudentClassSubjects)
+                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.IsActive && sc.AcademicYear == academicYear, ct)
                 ?? throw new KeyNotFoundException("Student is not enrolled in any class for this academic year.");
 
             var weekEnd = weekStart.AddDays(7);
             var sessions = await _sessionRepo.GetByClassIdAsync(enrollment.ClassId, weekStart, weekEnd, ct);
+
+            if (enrollment.EnrollmentType == EnrollmentType.PerSubject)
+            {
+                var enrolledSubjectIds = enrollment.StudentClassSubjects.Select(scs => scs.SubjectId).ToHashSet();
+
+                var now = DateTime.UtcNow;
+                var activeSub = await _context.Subscriptions
+                    .Include(s => s.Plan)
+                    .Include(s => s.SubscriptionSubjects)
+                    .Where(s => s.UserId == userId &&
+                                s.Status == SubscriptionStatus.Active &&
+                                s.StartDate <= now &&
+                                s.EndDate >= now &&
+                                s.Plan.IsActive)
+                    .OrderByDescending(s => s.EndDate)
+                    .FirstOrDefaultAsync(ct);
+
+                if (activeSub?.Plan?.Type == PlanType.PerSubject && activeSub.SubscriptionSubjects.Any())
+                {
+                    var subSubjectIds = activeSub.SubscriptionSubjects.Select(ss => ss.SubjectId).ToHashSet();
+                    enrolledSubjectIds.IntersectWith(subSubjectIds);
+                }
+
+                sessions = sessions.Where(s => s.TeachingAssignment != null && enrolledSubjectIds.Contains(s.TeachingAssignment.SubjectId));
+            }
 
             return new WeeklyScheduleDto(
                 weekStart,
@@ -247,22 +274,51 @@ namespace Masarak.Infrastructure.Services
             var session = await _sessionRepo.GetByIdWithDetailsAsync(sessionId, ct)
                 ?? throw new KeyNotFoundException("Session not found.");
 
-            // SEC-01C: Enforce student class enrollment and active subject subscription check
-            var isEnrolled = await _context.StudentClasses
-                .AnyAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
-
-            if (!isEnrolled && session.TeachingAssignment != null)
+            if (session.TeachingAssignment == null)
             {
-                isEnrolled = await _context.Subscriptions
-                    .AnyAsync(sub => sub.UserId == userId &&
-                                     sub.Status == SubscriptionStatus.Active &&
-                                     sub.EndDate >= DateTime.UtcNow &&
-                                     sub.SubscriptionSubjects.Any(ss => ss.SubjectId == session.TeachingAssignment.SubjectId), ct);
+                throw new UnauthorizedAccessException("Forbidden: Session is missing a valid teaching assignment.");
             }
 
-            if (!isEnrolled)
+            var subjectId = session.TeachingAssignment.SubjectId;
+
+            // 1. Mandatory Academic Assignment to specific class section
+            var studentClass = await _context.StudentClasses
+                .Include(sc => sc.StudentClassSubjects)
+                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
+
+            if (studentClass == null)
             {
-                throw new UnauthorizedAccessException("Forbidden: Student is not enrolled in the class or subject for this session.");
+                throw new UnauthorizedAccessException("Forbidden: Student is not enrolled in the academic class for this session.");
+            }
+
+            // 2. Hybrid Per-Subject check
+            if (studentClass.EnrollmentType == EnrollmentType.PerSubject)
+            {
+                var isSubjectEnrolled = studentClass.StudentClassSubjects.Any(scs => scs.SubjectId == subjectId);
+                if (!isSubjectEnrolled)
+                {
+                    throw new UnauthorizedAccessException("Forbidden: Student is not enrolled in this specific subject for this class.");
+                }
+            }
+
+            // 3. Mandatory Financial Entitlement: active qualifying subscription covering subject
+            var now = DateTime.UtcNow;
+            var hasQualifyingSubscription = await _context.Subscriptions
+                .AnyAsync(s => s.UserId == userId &&
+                               s.Status == SubscriptionStatus.Active &&
+                               s.StartDate <= now &&
+                               s.EndDate >= now &&
+                               s.Plan.IsActive &&
+                               s.Plan.HasLiveClass &&
+                               (s.Plan.Type == PlanType.FullCurriculum ||
+                                s.Plan.Type == PlanType.Monthly ||
+                                (s.Plan.Type == PlanType.PerSubject &&
+                                 (!s.SubscriptionSubjects.Any() || s.SubscriptionSubjects.Any(ss => ss.SubjectId == subjectId)))),
+                          ct);
+
+            if (!hasQualifyingSubscription)
+            {
+                throw new UnauthorizedAccessException("Forbidden: Student does not possess an active subscription covering this session.");
             }
 
             return MapSession(session);

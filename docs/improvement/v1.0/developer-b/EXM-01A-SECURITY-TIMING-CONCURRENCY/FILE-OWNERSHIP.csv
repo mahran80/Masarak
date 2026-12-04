@@ -1,0 +1,21 @@
+Path,Action,Owner,LeaseOrReview,Scope
+Masarak.Domain/Entities/Exam.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Draft publish close and freeze invariants
+Masarak.Domain/Entities/StudentExam.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,UTC start deadline and transition primitives
+Masarak.Domain/Entities/StudentAnswer.cs,MODIFY,Eng. Ahmed Mehran,C-002,Revision and explicit clear
+Masarak.Domain/Services/ExamTimerEnforcer.cs,MODIFY,Eng. Ahmed Mehran,Independent Codex,Shared UTC cutoff
+Masarak.Application/DTOs/AssessmentDTOs.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Teacher detail and student attempt contract
+Masarak.Application/Interfaces/IAssessmentService.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMA,Nested scope and recovery endpoints
+Masarak.API/Controllers/TeacherAssessmentController.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMA,Owning teacher and route binding
+Masarak.API/Controllers/StudentAssessmentController.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMA,Recovery and scoped save errors
+Masarak.Infrastructure/Services/AssessmentService.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMA,Target policy and ordered writes for A to B handoff
+Masarak.Infrastructure/Persistence/Repositories/ExamRepository.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Window query and exam lock support
+Masarak.Infrastructure/Persistence/Repositories/StudentExamRepository.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Attempt lock and canonical read
+Masarak.Infrastructure/Persistence/Context.cs,MODIFY,Eng. Ahmed Mehran,C-002,Revision required long default zero
+Masarak.Infrastructure/Persistence/Migrations/ContextModelSnapshot.cs,MODIFY,Eng. Ahmed Mehran,C-002,Revision-only change from accepted ENR snapshot
+Masarak.slnx,MODIFY,Eng. Ahmed Mehran,C-004-EXMA,Register one EXM project
+Masarak.Infrastructure/Persistence/Migrations/20261203000000_AddExamAnswerRevision.cs,CREATE,Eng. Ahmed Mehran,C-002,Single revision column
+Masarak.Infrastructure/Persistence/Migrations/20261203000000_AddExamAnswerRevision.Designer.cs,CREATE,Eng. Ahmed Mehran,C-002,Generated migration model
+Masarak.Tests.ExamLifecycle/Masarak.Tests.ExamLifecycle.csproj,CREATE,Eng. Ahmed Mehran,C-004-EXMA,Isolated net9.0 xUnit project
+Masarak.Tests.ExamLifecycle/ExamLifecycleFixture.cs,CREATE,Eng. Ahmed Mehran,A to B handoff,UTC clock and fixture-owned SQL
+Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs,CREATE,Eng. Ahmed Mehran,A to B handoff,Source lifecycle matrix and supplemental contract
+Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs,CREATE,Eng. Ahmed Mehran,A to B handoff,SQL orderings and migration verification

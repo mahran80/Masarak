@@ -1,0 +1,34 @@
+# EXM-01B Test Plan v1.0
+
+## TEST PLAN
+
+Reuse EXM-01A identities and the isolated `MasarakExm01_<runId>` SQL server lane. Add `E-MIX` with auto questions worth five, essay worth five and blank manual worth two, `E-ONE` to detect inference, and a legacy protected file answer. Seed historical years, assignments and same-subject wrong-class data. Use real HTTP/JWT and SQL for release cases, clock control via injected test-only TimeProvider and local supervisor barriers, and a recording or deliberately unavailable publisher. Verify teardown by host and catalog.
+
+| ID | Required proof |
+|---|---|
+| `T_EXM_13` | Submit and expiry agree on `5/5`, `3/5` with a blank two-mark answer, and zero for invalid legacy key with safe diagnostics. |
+| `T_EXM_14` | Mixed attempt stores `8/12` when authorized teacher awards essay `3/5`; blank creates no review. Nonblank legacy file stays reviewable through protected `FileUrl`. Foreign, active and out-of-range grading denied; replay stable and changed grade conflicts. |
+| `T_EXM_15` | Real SQL and HTTP. `E-ONE` before release yields no keys, marks, correctness, feedback or score in start/resume/submit/result/grades/performance/parent output or analytics/event inputs that reach consumers. |
+| `T_EXM_16` | Real SQL and HTTP. At `EndTime - 1 tick` and at equality, test graded and still-reviewing attempts with worker/publisher unavailable. Exact release at equality only for graded. Early close leaves scheduled release. |
+| `T_EXM_17` | Real SQL and HTTP. Linked vs unlinked/previously linked and domain-ID vs user-ID route, canonical/legacy year and Sept 1 UTC default. Preserve authorized assignment contributions. |
+| `T_EXM_18` | Real SQL and HTTP. Full, eligible PerSubject, non-live exam plan and legacy monthly succeed. Empty or mismatched required sets and post-admission revocation deny mutations. The system finalizes accepted work at expiry. |
+| `T_EXM_SQL_04` | Replay and overlap projection with unique-key collision; test nonempty to empty released inputs; simulate publisher fault after commit. One canonical key, correct reset scores and preserved assignments. |
+| `PERF-ACC-EXM-SWEEP` | Seed 200 expired plus future rows. At most 100 due IDs per sweep and zero future IDs; complete in consecutive sweeps with bounded split queries, one terminal transition per attempt and stable deadline. Record p95 and query plans for post-EXM index priority. |
+| `T_EXM_B_UI_01` | Name each subcase `QUEUE`, `ACK`, `LOST_REQUEST`, `LOST_ACK`, `CONFLICT`, `RELOAD_INDEX`, `IDENTITY`, `CLEAR`, `ZERO`, `SUBMIT_ONCE`. Assert one in-flight save, latest intent retained, canonical reconciliation, explicit conflicts, isolated storage and one guarded submit. |
+| `E2E_EXM_01` | Assigned teacher creates, reloads and edits one draft, edits FillInBlank key and publishes. Anonymous and other roles deny deep link, foreign teacher cannot load target data. |
+| `E2E_EXM_02` | Keyboard FillInBlank, reload same attempt/index, offline save and manual retry, reconnect and clear. Verify storage and server state independently. |
+| `E2E_EXM_03` | Advance test clock through exact deadline while request barrier is engaged. Run a separate predeadline double-submit. Require monotonic zero, one transition and safe receipts. No real-time sleeps to approach expiry. |
+| `E2E_EXM_04` | Open `ExamGrader` directly with the seeded, authorized `studentExamId`, download the legacy attachment and grade. Activate the grader's `RouterLink` and assert it returns to the grading dashboard. Verify correct before/after results, linked parent aggregate and foreign denial. Record this evidence against EXM-01B. |
+
+Execute each E2E ID at `1440x900`, `1280x800`, `768x1024`, `767x800`, `390x844`. Require RTL root/computed direction, width, focus, labelled controls, modal Escape/return, zero `console.error`/`pageerror`, strict request ledger, unsuppressed axe and `playwright-report/index.html`. Verify unsafe foreign Teacher, Student, Parent and applicable Admin access using these cases and the INT-01 role controls. Export redacted traces, screenshots and JSON. Run exact [gate commands](IMPLEMENTATION-PLAN-v1.0.md#gate-commands), reconcile executed IDs and isolate and recreate failed SQL fixtures before a bounded rerun.
+
+## Grading-list release gate
+
+`EXM-GRD-ENTRY` is owned by Eng. Ahmed Mehran and remains `BLOCKED` pending an accepted EXM-01B handoff and separate scope approval. Acceptance is `NOT_RUN`. The High release hold stays open through the EXM-01B handoff. Passing `E2E_EXM_04` covers direct entry and return navigation. Production grading additionally requires both connected cases below on the exact release SHA. The planned connected suite is `MasarkFront/MasarkFront-main/tests/integration/connected.spec.ts`. [Release blocker](../../12_DECISIONS_AND_RELEASE_BLOCKERS.md#grading-production-release-hold)
+
+| Case | Fixture and action | Acceptance |
+|---|---|---|
+| `EXM-GRD-ENTRY-01` · Select pending attempt | Use the real Angular application and loopback API, real teacher authentication and disposable SQL. Seed one exam with two students' pending attempts. Give the exam and both attempts distinct IDs and give each attempt a unique rendered student label. Sign in as the assigned teacher, open the Teacher Grading Dashboard and select the second attempt through the list UI. | The URL uses the selected attempt's `studentExamId`. The connected request ledger shows the same ID in the grader's review request and the UI renders that attempt's label and answer. The exam ID and the other attempt ID are absent from the review target. Repeat selection for the first attempt and verify its distinct target. |
+| `EXM-GRD-ENTRY-02` · Foreign teacher and wrong target | Sign in as a teacher outside the assignment and inspect the pending list, then attempt to open the protected review route for the seeded attempt. As the assigned teacher, exercise an exam ID chosen to match no attempt ID. | The foreign list omits the two pending attempts. Rejected review requests disclose zero attempt or answer data and leave grades unchanged. The invalid exam-ID target yields a safe failure with no unrelated attempt rendered. |
+
+Carry these cases into the separately approved follow-up suite and include their stable IDs and viewport instances in the required-versus-observed evidence ledger. Use the existing isolated connected fixture contract and five viewports. Require a zero native runner exit, executed passing results, a redacted URL/request ledger, and reviewer and founder approvals tied to the release SHA. Keep the hold open for failures, skipped or absent cases, mocked assessment traffic or stale evidence. Preserve artifacts, recreate only the run-owned fixture, and rerun the failed cases and required release gates after an approved correction within the two-repair limit.

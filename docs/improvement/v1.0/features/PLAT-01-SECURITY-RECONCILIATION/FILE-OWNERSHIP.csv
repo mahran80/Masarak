@@ -1,0 +1,32 @@
+Path,Operation,Owner,Lease or review,Boundary
+Masarak.API/Controllers/StudentAcademicController.cs,MODIFY,C security implementer,C-010-PLAT,Merge SEC while retaining PerSubject
+Masarak.API/Extensions/GlobalExceptionMiddleware.cs,MODIFY,C security implementer,C-012,Sealed safe middleware
+Masarak.API/Hubs/LiveSessionHub.cs,MODIFY,C security implementer,C-006|C-010-PLAT,Merge SEC generation safeguards while retaining PerSubject
+Masarak.API/Masarak.API.csproj,MODIFY,C security implementer,C-005-PLAT,Sealed SEC project input
+Masarak.Infrastructure/Services/SessionService.cs,MODIFY,C security implementer,C-007-PLAT|C-010-PLAT,Merge SEC behavior while retaining PerSubject
+Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs,MODIFY,C security implementer,C-006,Sealed SEC tests
+.gitignore,MODIFY,C security implementer,C-018-PLAT,Targeted runtime ignores
+Masarak.API/Controllers/AuthController.cs,MODIFY,C security implementer,C-012,Role allowlist and rate-limit policy
+Masarak.API/Controllers/DevController.cs,MODIFY,C security implementer,C-012,Development Admin policy and safe seed
+Masarak.API/Controllers/ParentReportsController.cs,MODIFY,C security implementer,C-011-PLAT,Safe errors and linked child boundary
+Masarak.API/Controllers/SecuredControllers.cs,MODIFY,C security implementer,C-008-PLAT,Safe Stripe and parent errors with verify caller preservation
+Masarak.API/Controllers/StudentAssessmentController.cs,MODIFY,C security implementer,C-013,Safe assignment and exam upload
+Masarak.API/Controllers/TeacherAssessmentController.cs,MODIFY,C security implementer,C-013,Protected teacher file download
+Masarak.API/Controllers/ContentController.cs,MODIFY,C security implementer,C-013,Protected content delivery
+Masarak.API/Controllers/TeacherAnalyticsController.cs,MODIFY,C security implementer,C-011-PLAT-ANALYTICS,Assigned teacher resource checks
+Masarak.API/Program.cs,MODIFY,C security implementer,C-005-PLAT|C-013,Auth rate-limits Dev discovery and static restrictions
+Masarak.Application/Interfaces/IAssessmentService.cs,MODIFY,C security implementer,C-013,Protected assessment read
+Masarak.Application/Interfaces/IContentService.cs,MODIFY,C security implementer,C-013,Authorized content read
+Masarak.Application/Interfaces/IFileStorageService.cs,MODIFY,C security implementer,C-013,Private operations
+Masarak.Infrastructure/Services/AI/AiAnalyticsService.cs,MODIFY,C security implementer,C-011-PLAT-ANALYTICS,Check current assignment and linkage before cache or provider
+Masarak.Infrastructure/Services/AssessmentService.cs,MODIFY,C security implementer,C-013,Private assessment storage
+Masarak.Infrastructure/Services/AzureBlobStorageService.cs,MODIFY,C security implementer,C-013,Private provider operations
+Masarak.Infrastructure/Services/ContentService.cs,MODIFY,C security implementer,C-013,Private authorized content documents
+Masarak.Infrastructure/Services/LocalFileStorageService.cs,MODIFY,C security implementer,C-013,Private root and path policy
+Masarak.slnx,MODIFY,C security implementer,C-004-PLAT,Register Masarak.Tests once
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/assignment-submissions/assignment-submissions.component.ts,MODIFY,C security implementer,C-013,Authenticated assignment retrieval
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.html,MODIFY,C security implementer,C-013,Protected legacy attachment control
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.ts,MODIFY,C security implementer,C-013,Attachment-only errors
+MasarkFront/MasarkFront-main/src/app/features/teacher/services/teacher-assessment.service.ts,MODIFY,C security implementer,C-013,Authenticated Blob transport
+MasarkFront/MasarkFront-main/src/app/layouts/dashboard-layout/dashboard-layout.spec.ts,MODIFY,C security implementer,C-015-PLAT,Notification positive and negative controls
+Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs,CREATE,C security implementer,Independent Codex,Real HTTP SQL and provider boundaries

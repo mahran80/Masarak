@@ -41,4 +41,8 @@
     <ProjectReference Include="..\Masarak.Infrastructure\Masarak.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Masarak.Tests" />
+  </ItemGroup>
+
 </Project>

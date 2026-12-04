@@ -59,14 +59,43 @@ namespace Masarak.API.Controllers
 
             var enrollment = await _context.StudentClasses
                 .Include(sc => sc.Class).ThenInclude(c => c.Grade)
+                .Include(sc => sc.StudentClassSubjects)
                 .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.IsActive && sc.AcademicYear == year, ct);
 
             if (enrollment == null) return Ok(Array.Empty<object>());
 
-            var courses = await _context.TeachingAssignments
+            IQueryable<Masarak.Domain.Entities.TeachingAssignment> taQuery = _context.TeachingAssignments
                 .Include(ta => ta.Subject)
                 .Include(ta => ta.Teacher).ThenInclude(t => t.User)
-                .Where(ta => ta.ClassId == enrollment.ClassId && ta.IsActive && ta.AcademicYear == year)
+                .Where(ta => ta.ClassId == enrollment.ClassId && ta.IsActive && ta.AcademicYear == year);
+
+            if (enrollment.EnrollmentType == EnrollmentType.PerSubject)
+            {
+                var enrolledSubjectIds = enrollment.StudentClassSubjects.Select(scs => scs.SubjectId).ToHashSet();
+
+                // Also enforce active PerSubject subscription subject boundaries if present
+                var now = DateTime.UtcNow;
+                var activeSub = await _context.Subscriptions
+                    .Include(s => s.Plan)
+                    .Include(s => s.SubscriptionSubjects)
+                    .Where(s => s.UserId == userId &&
+                                s.Status == SubscriptionStatus.Active &&
+                                s.StartDate <= now &&
+                                s.EndDate >= now &&
+                                s.Plan.IsActive)
+                    .OrderByDescending(s => s.EndDate)
+                    .FirstOrDefaultAsync(ct);
+
+                if (activeSub?.Plan?.Type == PlanType.PerSubject && activeSub.SubscriptionSubjects.Any())
+                {
+                    var subSubjectIds = activeSub.SubscriptionSubjects.Select(ss => ss.SubjectId).ToHashSet();
+                    enrolledSubjectIds.IntersectWith(subSubjectIds);
+                }
+
+                taQuery = taQuery.Where(ta => enrolledSubjectIds.Contains(ta.SubjectId));
+            }
+
+            var courses = await taQuery
                 .Select(ta => new
                 {
                     SubjectId = ta.SubjectId,
@@ -125,13 +154,31 @@ namespace Masarak.API.Controllers
             {
                 return NotFound(new { message = ex.Message });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
 
-            var isEnrolled = await _context.StudentClasses
-                .AnyAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
+            var activeClass = await _context.StudentClasses
+                .Include(sc => sc.StudentClassSubjects)
+                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
 
-            if (!isEnrolled)
+            if (activeClass == null)
             {
                 return StatusCode(403, new { message = "You are not enrolled in the class for this session." });
+            }
+
+            var fullSession = await _context.Sessions
+                .Include(s => s.TeachingAssignment)
+                .FirstOrDefaultAsync(s => s.SessionId == id, ct);
+
+            if (fullSession?.TeachingAssignment != null && activeClass.EnrollmentType == EnrollmentType.PerSubject)
+            {
+                var isSubjectEntitled = activeClass.StudentClassSubjects.Any(scs => scs.SubjectId == fullSession.TeachingAssignment.SubjectId);
+                if (!isSubjectEntitled)
+                {
+                    return StatusCode(403, new { message = "Forbidden: Student is not enrolled in this specific subject for this class." });
+                }
             }
 
             if (session.Status != SessionStatus.Live)

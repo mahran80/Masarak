@@ -1,0 +1,49 @@
+﻿{
+  "TaskId": "MAS-01.1",
+  "TaskTitle": "Angular Unit Test Compilation Repair",
+  "Approved": true,
+  "ApprovedAt": "2026-11-15T21:12:30+02:00",
+  "PlanPath": "docs/improvement/MAS-01.1-REMEDIATION-PLAN-v1.0.md",
+  "TestPlanPath": "docs/improvement/MAS-01.1-REMEDIATION-TEST-PLAN-v1.0.md",
+  "BriefPath": "scripts/ai-workflow/.state/briefs/MAS-01.1-REMEDIATION.brief.md",
+  "AllowedFiles": [
+    "MasarkFront/MasarkFront-main/src/app/app.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/guards/auth-guard-guard.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/guards/guest-guard-guard.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/guards/parent-guard-guard.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/guards/student-guard-guard.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/guards/teacher-guard-guard.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/core/services/signalr.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/admin/adminComponent/admin.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/auth/forgot-password-component/forgot-password-component.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/auth/login/login.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/auth/reset-password-component/reset-password-component.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/auth/signup/signup.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/landing/landing.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-cancel-component/checkout-cancel-component.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/features/teacher/teacherComponent/teacher.spec.ts",
+    "MasarkFront/MasarkFront-main/src/app/layouts/dashboard-layout/dashboard-layout.spec.ts"
+  ],
+  "GateCommands": [
+    "cmd /c \"cd /d MasarkFront\\MasarkFront-main && npx tsc -p tsconfig.spec.json --noEmit\"",
+    "cmd /c \"cd /d MasarkFront\\MasarkFront-main && npm test -- --watch=false\"",
+    "cmd /c \"cd /d MasarkFront\\MasarkFront-main && npm run build\"",
+    "cmd /c \"cd /d MasarkFront\\MasarkFront-main && npx playwright test e2e/browser.smoke.spec.ts\""
+  ],
+  "MaxRepairs": 3,
+  "RepairsAttempted": 0,
+  "Failures": [],
+  "Phase": "REVIEWED",
+  "Status": "REJECTED",
+  "CreatedAt": "2026-11-15T06:54:00+02:00",
+  "UpdatedAt": "2026-11-15T21:30:00+02:00",
+  "ImplementationReportPath": "docs/improvement/MAS-01.1-REMEDIATION-IMPLEMENTATION-v1.0.md",
+  "ReviewPath": "docs/improvement/MAS-01.1-REVIEW-v1.0.md",
+  "LastResult": {
+    "Status": "completed",
+    "ExitCode": 0,
+    "TestOutput": "All 4 execution gates passed exit code 0. Unit tests: 34/34 files passed, 71/71 tests passed.",
+    "FinishedAt": "2026-11-15T21:30:00+02:00"
+  }
+}

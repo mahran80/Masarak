@@ -57,13 +57,22 @@ namespace Masarak.Infrastructure.Services
             if (!_windowChecker.IsWithinJoinWindow(session, now))
                 throw new InvalidOperationException("Session join window has expired or has not started yet.");
 
-            // 3. Verify student is enrolled in the session's class
+            // 3. Verify student is enrolled in the session's class (and subject if PerSubject)
             var student = await _context.Students.FirstOrDefaultAsync(s => s.UserId == studentUserId, ct)
                 ?? throw new KeyNotFoundException("Student profile not found.");
 
-            var isEnrolled = await _studentClassRepo.IsEnrolledAsync(student.StudentId, session.ClassId, ct);
-            if (!isEnrolled)
+            var studentClass = await _context.StudentClasses
+                .Include(sc => sc.StudentClassSubjects)
+                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive, ct);
+            if (studentClass == null)
                 throw new UnauthorizedAccessException("Student is not enrolled in this class.");
+
+            if (studentClass.EnrollmentType == EnrollmentType.PerSubject &&
+                session.TeachingAssignment != null &&
+                !studentClass.StudentClassSubjects.Any(scs => scs.SubjectId == session.TeachingAssignment.SubjectId))
+            {
+                throw new UnauthorizedAccessException("Forbidden: Student is not enrolled in this subject.");
+            }
 
             // 4. Check for existing attendance (idempotent)
             var existing = await _attendanceRepo.GetBySessionAndStudentAsync(sessionId, studentUserId, ct);
@@ -161,6 +170,7 @@ namespace Masarak.Infrastructure.Services
         {
             var student = await _context.Students
                 .Include(s => s.StudentClasses)
+                    .ThenInclude(sc => sc.StudentClassSubjects)
                 .FirstOrDefaultAsync(s => s.UserId == studentUserId, ct)
                 ?? throw new KeyNotFoundException("Student profile not found.");
 
@@ -172,6 +182,11 @@ namespace Masarak.Infrastructure.Services
                 return Enumerable.Empty<SubjectAttendanceDto>();
 
             var teachingAssignments = await _taRepo.GetByClassIdAsync(enrolledClass.ClassId, academicYear, ct);
+            if (enrolledClass.EnrollmentType == EnrollmentType.PerSubject)
+            {
+                var entitledSubjects = enrolledClass.StudentClassSubjects.Select(scs => scs.SubjectId).ToHashSet();
+                teachingAssignments = teachingAssignments.Where(ta => entitledSubjects.Contains(ta.SubjectId));
+            }
             var result = new List<SubjectAttendanceDto>();
 
             foreach (var ta in teachingAssignments)

@@ -176,9 +176,19 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(400)]
         public async Task<IActionResult> VerifyCheckoutSession([FromQuery] string sessionId, [FromServices] ISubscriptionService subService, CancellationToken ct)
         {
-            var success = await subService.VerifyCheckoutSessionAsync(sessionId, ct);
-            if (success) return Ok(new { message = "Subscription verified and activated successfully." });
-            return BadRequest(new { message = "Payment not completed or invalid session." });
+            var parentId = int.Parse(User.FindFirstValue("userid") ?? "0");
+            if (parentId == 0) return Unauthorized();
+
+            try
+            {
+                var success = await subService.VerifyCheckoutSessionAsync(parentId, sessionId, ct);
+                if (success) return Ok(new { message = "Subscription verified and activated successfully." });
+                return BadRequest(new { message = "Payment not completed or invalid session." });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
         }
 
         [HttpGet("children/{childId}/subscription")]

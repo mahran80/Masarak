@@ -36,6 +36,8 @@ namespace Masarak.API.Extensions
                 path.StartsWith("/api/subscriptions/webhook") ||
                 path.StartsWith("/api/plans") ||
                 path.StartsWith("/api/subscriptions/checkout") ||
+                path.StartsWith("/api/subscriptions/verify") ||
+                path.StartsWith("/api/parent/subscribe/verify") ||
                 path.StartsWith("/api/subscriptions/me") ||
                 path.StartsWith("/api/parent/link-student") ||
                 path.StartsWith("/api/parent/linked-students") ||

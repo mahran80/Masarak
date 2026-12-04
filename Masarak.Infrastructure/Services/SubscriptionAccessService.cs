@@ -21,12 +21,9 @@ namespace Masarak.Infrastructure.Services
             var cacheKey = $"subscription:active:{userId}";
 
             var cachedValue = await _cache.GetStringAsync(cacheKey, ct);
-            if (!string.IsNullOrEmpty(cachedValue))
+            if (!string.IsNullOrEmpty(cachedValue) && bool.TryParse(cachedValue, out bool isActive) && isActive)
             {
-                if (bool.TryParse(cachedValue, out bool isActive))
-                {
-                    return isActive;
-                }
+                return true;
             }
 
             var activeSub = await _subscriptionRepository.GetActiveByUserIdAsync(userId, ct);

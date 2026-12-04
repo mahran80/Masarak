@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Masarak.Domain.Constants;
-using Masarak.Domain.Entities;
 using Masarak.Domain.Enums;
 using Masarak.Infrastructure.Persistence;
 
@@ -14,11 +13,10 @@ namespace Masarak.API.Hubs
     public class LiveSessionHub : Hub
     {
         private readonly Context _db;
-
-        // In-memory tracker for active session participants
+        // Simple in-memory tracker for active session participants
         private static readonly ConcurrentDictionary<string, List<object>> _activeSessions = new();
-        // In-memory tracker for granted student whiteboard permissions (Key: groupName, Value: set of student userIds)
-        private static readonly ConcurrentDictionary<string, HashSet<string>> _whiteboardPermissions = new();
+        // Server-side whiteboard drawing authorization grants: session:{id} -> set of granted student UserIds
+        private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _whiteboardPermissions = new();
 
         public LiveSessionHub(Context db)
         {
@@ -27,56 +25,27 @@ namespace Masarak.API.Hubs
 
         public async Task JoinSession(int sessionId)
         {
-            var userIdClaim = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier)
-                ?? Context.User?.FindFirstValue(ClaimTypes.Sid);
+            var userIdStr = Context.User?.FindFirstValue("userid")
+                            ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdStr, out var userId))
+                throw new HubException("Invalid user identity.");
 
-            if (!int.TryParse(userIdClaim, out var userId))
-            {
-                throw new HubException("Invalid or missing user identity.");
-            }
-
-            var name = Context.User?.FindFirstValue("name") ?? Context.User?.FindFirstValue(ClaimTypes.Name) ?? "User";
+            var name = Context.User?.FindFirstValue("name") ?? Context.User?.FindFirstValue(ClaimTypes.Name);
             var role = Context.User?.FindFirstValue(ClaimTypes.Role) ?? Context.User?.FindFirstValue("role");
 
-            // SEC-01C: Enforce session-scoped authorization
-            var session = await _db.Sessions
-                .Include(s => s.TeachingAssignment)
-                    .ThenInclude(ta => ta.Teacher)
-                .FirstOrDefaultAsync(s => s.SessionId == sessionId);
-
-            if (session == null)
+            if (role == AppRoles.Teacher)
             {
-                throw new HubException("Session not found.");
-            }
-
-            if (role == AppRoles.Admin)
-            {
-                // Admin permitted as supervisor/auditor
-            }
-            else if (role == AppRoles.Teacher)
-            {
-                var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == userId);
-                var isAssignedTeacher = teacher != null &&
-                    session.TeachingAssignment != null &&
-                    session.TeachingAssignment.TeacherId == teacher.TeacherId;
-
-                if (!isAssignedTeacher)
-                {
-                    throw new HubException("Forbidden: You are not assigned to instruct this live session.");
-                }
+                if (!await IsSessionTeacherAsync(sessionId, userId))
+                    throw new HubException("Forbidden: Only the assigned instructor may start or teach this session.");
             }
             else if (role == AppRoles.Student)
             {
-                var isEnrolled = await IsStudentEnrolledInSessionAsync(sessionId, userId);
-                if (!isEnrolled)
-                {
-                    throw new HubException("Forbidden: You are not enrolled in the class or subject for this session.");
-                }
+                if (!await IsStudentAuthorizedForSessionAsync(sessionId, userId))
+                    throw new HubException("Forbidden: You are not authorized to join this session or lack entitlement to its subject.");
             }
             else
             {
-                throw new HubException("Forbidden: Unauthorized role to join live session.");
+                throw new HubException("Forbidden: Your role is not authorized to join live classroom sessions.");
             }
 
             var groupName = $"session:{sessionId}";
@@ -107,126 +76,130 @@ namespace Masarak.API.Hubs
 
         public async Task LeaveSession(int sessionId)
         {
-            var userId = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(userId)) return;
-
+            var userId = Context.User?.FindFirstValue("userid") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
             var groupName = $"session:{sessionId}";
-            bool wasParticipant = false;
 
             if (_activeSessions.TryGetValue(groupName, out var participants))
             {
                 lock (participants)
                 {
-                    int removed = participants.RemoveAll(p => ((dynamic)p).Uid == userId);
-                    wasParticipant = removed > 0;
+                    participants.RemoveAll(p => ((dynamic)p).Uid == userId);
                 }
             }
 
-            if (wasParticipant)
+            if (!string.IsNullOrEmpty(userId) && _whiteboardPermissions.TryGetValue(groupName, out var perms))
             {
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
-                await Clients.Group(groupName).SendAsync("UserLeft", userId);
+                perms.TryRemove(userId, out _);
             }
+
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            await Clients.Group(groupName).SendAsync("UserLeft", userId);
         }
 
         // --- Whiteboard Sync ---
         public async Task DrawWhiteboard(int sessionId, object drawData)
         {
             var userIdStr = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+                            ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!int.TryParse(userIdStr, out var userId))
-                throw new HubException("Invalid user identity.");
+                throw new HubException("Forbidden: Invalid user identity.");
 
-            var isTeacher = await IsSessionTeacherAsync(sessionId, userId);
-            var hasAccess = isTeacher;
+            var role = Context.User?.FindFirstValue(ClaimTypes.Role) ?? Context.User?.FindFirstValue("role");
+            var groupName = $"session:{sessionId}";
 
-            if (!hasAccess)
+            if (role == AppRoles.Teacher)
             {
-                bool isGranted = false;
-                if (_whiteboardPermissions.TryGetValue($"session:{sessionId}", out var perms))
-                {
-                    lock (perms) { isGranted = perms.Contains(userId.ToString()); }
-                }
+                if (!await IsSessionTeacherAsync(sessionId, userId))
+                    throw new HubException("Forbidden: Only the assigned session instructor may draw on the whiteboard.");
+            }
+            else if (role == AppRoles.Student)
+            {
+                if (!await IsStudentAuthorizedForSessionAsync(sessionId, userId))
+                    throw new HubException("Forbidden: You are not enrolled or entitled to this session's subject.");
 
-                if (isGranted)
-                {
-                    hasAccess = await IsStudentEnrolledInSessionAsync(sessionId, userId);
-                }
+                if (!_whiteboardPermissions.TryGetValue(groupName, out var granted) || !granted.ContainsKey(userIdStr!))
+                    throw new HubException("Forbidden: Student does not have explicit whiteboard drawing permission.");
+            }
+            else
+            {
+                throw new HubException("Forbidden: Your role is not authorized to draw on the whiteboard.");
             }
 
-            if (!hasAccess)
-            {
-                throw new HubException("Forbidden: You do not have permission to draw on the whiteboard.");
-            }
-
-            // Broadcast drawing action to others (exclude sender to prevent double drawing)
-            await Clients.GroupExcept($"session:{sessionId}", Context.ConnectionId)
+            await Clients.GroupExcept(groupName, Context.ConnectionId)
                          .SendAsync("OnWhiteboardDraw", drawData);
         }
 
         public async Task ClearWhiteboard(int sessionId)
         {
-            var userIdStr = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!int.TryParse(userIdStr, out var userId) || !await IsSessionTeacherAsync(sessionId, userId))
+            var userIdStr = Context.User?.FindFirstValue("userid") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (int.TryParse(userIdStr, out var userId) && await IsSessionTeacherAsync(sessionId, userId))
             {
-                throw new HubException("Forbidden: Only the assigned instructor may clear the whiteboard.");
+                await Clients.OthersInGroup($"session:{sessionId}").SendAsync("OnWhiteboardClear");
             }
-
-            await Clients.OthersInGroup($"session:{sessionId}")
-                         .SendAsync("OnWhiteboardClear");
+            else
+            {
+                throw new HubException("Forbidden: Only the assigned session instructor may clear the whiteboard.");
+            }
         }
 
         public async Task ToggleWhiteboard(int sessionId, bool isActive)
         {
-            var userIdStr = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!int.TryParse(userIdStr, out var userId) || !await IsSessionTeacherAsync(sessionId, userId))
+            var userIdStr = Context.User?.FindFirstValue("userid") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (int.TryParse(userIdStr, out var userId) && await IsSessionTeacherAsync(sessionId, userId))
             {
-                throw new HubException("Forbidden: Only the assigned instructor may toggle the whiteboard.");
+                if (!isActive && _whiteboardPermissions.TryGetValue($"session:{sessionId}", out var perms))
+                {
+                    perms.Clear();
+                }
+                await Clients.OthersInGroup($"session:{sessionId}").SendAsync("OnWhiteboardToggled", isActive);
             }
-
-            await Clients.OthersInGroup($"session:{sessionId}")
-                         .SendAsync("OnWhiteboardToggled", isActive);
+            else
+            {
+                throw new HubException("Forbidden: Only the assigned session instructor may toggle the whiteboard.");
+            }
         }
 
         // --- Permissions ---
         public async Task GrantWhiteboardAccess(int sessionId, string targetUserId)
         {
-            var userIdStr = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!int.TryParse(userIdStr, out var userId) || !await IsSessionTeacherAsync(sessionId, userId))
+            var userIdStr = Context.User?.FindFirstValue("userid") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (int.TryParse(userIdStr, out var userId) && await IsSessionTeacherAsync(sessionId, userId))
             {
-                throw new HubException("Forbidden: Only the assigned instructor may grant whiteboard access.");
+                var perms = _whiteboardPermissions.GetOrAdd($"session:{sessionId}", _ => new ConcurrentDictionary<string, byte>());
+                perms[targetUserId] = 1;
+                await Clients.Group($"session:{sessionId}").SendAsync("WhiteboardAccessGranted", targetUserId);
             }
-
-            var perms = _whiteboardPermissions.GetOrAdd($"session:{sessionId}", _ => new HashSet<string>());
-            lock (perms) { perms.Add(targetUserId); }
-
-            await Clients.Group($"session:{sessionId}").SendAsync("WhiteboardAccessGranted", targetUserId);
+            else
+            {
+                throw new HubException("Forbidden: Only the assigned session instructor may grant whiteboard permissions.");
+            }
         }
 
         public async Task RevokeWhiteboardAccess(int sessionId, string targetUserId)
         {
-            var userIdStr = Context.User?.FindFirstValue("userid")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!int.TryParse(userIdStr, out var userId) || !await IsSessionTeacherAsync(sessionId, userId))
+            var userIdStr = Context.User?.FindFirstValue("userid") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (int.TryParse(userIdStr, out var userId) && await IsSessionTeacherAsync(sessionId, userId))
             {
-                throw new HubException("Forbidden: Only the assigned instructor may revoke whiteboard access.");
+                if (_whiteboardPermissions.TryGetValue($"session:{sessionId}", out var perms))
+                {
+                    perms.TryRemove(targetUserId, out _);
+                }
+                await Clients.Group($"session:{sessionId}").SendAsync("WhiteboardAccessRevoked", targetUserId);
             }
+            else
+            {
+                throw new HubException("Forbidden: Only the assigned session instructor may revoke whiteboard permissions.");
+            }
+        }
 
-            var perms = _whiteboardPermissions.GetOrAdd($"session:{sessionId}", _ => new HashSet<string>());
-            lock (perms) { perms.Remove(targetUserId); }
-
-            await Clients.Group($"session:{sessionId}").SendAsync("WhiteboardAccessRevoked", targetUserId);
+        private bool IsTeacher()
+        {
+            var role = Context.User?.FindFirstValue(ClaimTypes.Role) ?? Context.User?.FindFirstValue("role");
+            return role == AppRoles.Teacher;
         }
 
         private async Task<bool> IsSessionTeacherAsync(int sessionId, int userId)
         {
-            var role = Context.User?.FindFirstValue(ClaimTypes.Role) ?? Context.User?.FindFirstValue("role");
-            if (role != AppRoles.Teacher) return false;
-
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == userId);
             if (teacher == null) return false;
 
@@ -234,7 +207,7 @@ namespace Masarak.API.Hubs
                 s.TeachingAssignment != null && s.TeachingAssignment.TeacherId == teacher.TeacherId);
         }
 
-        private async Task<bool> IsStudentEnrolledInSessionAsync(int sessionId, int userId)
+        private async Task<bool> IsStudentAuthorizedForSessionAsync(int sessionId, int userId)
         {
             var student = await _db.Students.FirstOrDefaultAsync(st => st.UserId == userId);
             if (student == null) return false;
@@ -242,21 +215,36 @@ namespace Masarak.API.Hubs
             var session = await _db.Sessions
                 .Include(s => s.TeachingAssignment)
                 .FirstOrDefaultAsync(s => s.SessionId == sessionId);
-            if (session == null) return false;
+            if (session == null || session.TeachingAssignment == null) return false;
 
-            var isEnrolled = await _db.StudentClasses
-                .AnyAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive);
+            var subjectId = session.TeachingAssignment.SubjectId;
 
-            if (!isEnrolled && session.TeachingAssignment != null)
+            // 1. Mandatory Academic Assignment to specific class section
+            var studentClass = await _db.StudentClasses
+                .Include(sc => sc.StudentClassSubjects)
+                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive);
+            if (studentClass == null) return false;
+
+            // 2. Hybrid Per-Subject check
+            if (studentClass.EnrollmentType == EnrollmentType.PerSubject)
             {
-                isEnrolled = await _db.Subscriptions
-                    .AnyAsync(sub => sub.UserId == userId &&
-                                     sub.Status == SubscriptionStatus.Active &&
-                                     sub.EndDate >= DateTime.UtcNow &&
-                                     sub.SubscriptionSubjects.Any(ss => ss.SubjectId == session.TeachingAssignment.SubjectId));
+                var isSubjectEnrolled = studentClass.StudentClassSubjects.Any(scs => scs.SubjectId == subjectId);
+                if (!isSubjectEnrolled) return false;
             }
 
-            return isEnrolled;
+            // 3. Mandatory Financial Entitlement: ANY active, qualifying subscription covering subject
+            var now = DateTime.UtcNow;
+            return await _db.Subscriptions
+                .AnyAsync(s => s.UserId == userId &&
+                               s.Status == SubscriptionStatus.Active &&
+                               s.StartDate <= now &&
+                               s.EndDate >= now &&
+                               s.Plan.IsActive &&
+                               s.Plan.HasLiveClass &&
+                               (s.Plan.Type == PlanType.FullCurriculum ||
+                                s.Plan.Type == PlanType.Monthly ||
+                                (s.Plan.Type == PlanType.PerSubject &&
+                                 (!s.SubscriptionSubjects.Any() || s.SubscriptionSubjects.Any(ss => ss.SubjectId == subjectId)))));
         }
     }
 }

@@ -7,28 +7,7 @@
 *.log
 appsettings.Development.json
 stripe.exe
+tatus
 *.code-workspace
-
-# Angular build caches and dependencies
-**/node_modules/
-**/.angular/
-**/dist/
-
-# Bundled node distribution and archives
-**/node-v*
-*.zip
-
-# Uploaded content and transient files
-Masarak.API/wwwroot/uploads/*
-!Masarak.API/wwwroot/uploads/*/.gitkeep
-
-# Local transient traces & runner state
-1-trace.network
-scratch/
+# AI Workflow local state & artifacts
 scripts/ai-workflow/.state/
-
-# Generated test outputs & CLI reports
-report.json
-newman_cli_output.txt
-Postman/newman/
-Postman/*_Report.html

@@ -1,0 +1,35 @@
+Path,Action,Owner,LeaseOrReview,Scope
+Masarak.Domain/Entities/StudentExam.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Atomic scoring state
+Masarak.Application/DTOs/AssessmentDTOs.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Receipt and released DTO
+Masarak.Application/Interfaces/IAssessmentService.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMB,Grading and release
+Masarak.API/Controllers/StudentAssessmentController.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMB,Safe receipt and result
+Masarak.API/Controllers/SecuredControllers.cs,MODIFY,Eng. Ahmed Mehran,C-011-EXMB,GetChildGrades only
+Masarak.Infrastructure/Services/AssessmentService.cs,MODIFY,Eng. Ahmed Mehran,C-010-EXMB,Finalizer and protected legacy review
+Masarak.Infrastructure/Services/ExamAutoExpireJob.cs,MODIFY,Eng. Ahmed Mehran,Independent Codex,Bounded scoped close and expiry
+Masarak.Infrastructure/Services/AI/AiAnalyticsService.cs,MODIFY,Eng. Ahmed Mehran,C-011-EXMB,Released-only inputs
+Masarak.Infrastructure/Persistence/Repositories/StudentExamRepository.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Existing method bodies only
+Masarak.Infrastructure/Messaging/PerformanceRecalculationConsumer.cs,MODIFY,Eng. Ahmed Mehran,C-011-EXMB,Canonical projection
+MasarkFront/MasarkFront-main/src/app/features/teacher/components/teacher-exams/teacher-exams.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Existing draft link
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-creator/exam-creator.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Draft reuse and dates
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-creator/exam-creator.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Stepper and dialog controls
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/question-editor/question-editor.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Restore key and options
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/question-editor/question-editor.component.html,MODIFY,Eng. Ahmed Mehran,C-020-EXMB,FillInBlank key UI and labels
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.ts,MODIFY,Eng. Ahmed Mehran,C-020-EXMB,Return navigation and attempt identity
+MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.html,MODIFY,Eng. Ahmed Mehran,C-020-EXMB,In-page status and protected download
+MasarkFront/MasarkFront-main/src/app/features/teacher/services/teacher-assessment.service.ts,MODIFY,Eng. Ahmed Mehran,C-020-EXMB,Draft detail and protected Blob transport
+MasarkFront/MasarkFront-main/src/app/features/student/models/student-exam.model.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Timing and revision types
+MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.ts,MODIFY,Eng. Ahmed Mehran,C-020-EXMB,Assessment methods before STU handoff
+MasarkFront/MasarkFront-main/src/app/features/student/services/exam-attempt.store.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Serialized saves and recovery
+MasarkFront/MasarkFront-main/src/app/features/student/components/answer-input/answer-input.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,FillInBlank and option values
+MasarkFront/MasarkFront-main/src/app/features/student/components/exam-timer/exam-timer.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Monotonic zero and silent ticks
+MasarkFront/MasarkFront-main/src/app/features/student/pages/exams/exams.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Resume and guarded submit
+MasarkFront/MasarkFront-main/src/app/features/student/pages/exams/exams.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Modal and save/error state
+MasarkFront/MasarkFront-main/src/app/features/student/pages/exam-result/exam-result.component.ts,MODIFY,Eng. Ahmed Mehran,Independent Codex,Safe receipts and badges
+MasarkFront/MasarkFront-main/src/app/features/student/pages/exam-result/exam-result.component.html,MODIFY,Eng. Ahmed Mehran,Independent Codex,Safe bindings
+Masarak.Tests.ExamLifecycle/ExamLifecycleFixture.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Release clock and isolated SQL
+Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Grading and release tests
+Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs,MODIFY,Eng. Ahmed Mehran,A to B handoff,Projection and batch races
+Masarak.Tests.ExamLifecycle/ExamLifecycleConnectedTests.cs,CREATE,Eng. Ahmed Mehran,C-017-EXMB,Connected process supervision
+MasarkFront/MasarkFront-main/src/app/features/student/services/exam-attempt.store.spec.ts,CREATE,Eng. Ahmed Mehran,Independent Codex,Named queue recovery tests
+MasarkFront/MasarkFront-main/tests/exam-lifecycle/playwright.config.ts,CREATE,Eng. Ahmed Mehran,C-017-EXMB,Isolated connected config
+MasarkFront/MasarkFront-main/tests/exam-lifecycle/exam-lifecycle.spec.ts,CREATE,Eng. Ahmed Mehran,C-017-EXMB,Four browser IDs and five viewports

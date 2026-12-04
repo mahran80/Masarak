@@ -1,0 +1,150 @@
+# Specialist Investigation Report: QA & E2E Testing Engineer (`qa-e2e-engineer`)
+
+## Invocation & Verification Telemetry
+
+| Field | Value |
+|---|---|
+| **RoleId** | `qa-e2e-engineer` |
+| **Display Name** | QA & E2E Testing Engineer |
+| **Engine / CLI** | agy |
+| **Model** | `` |
+| **Lane** | `qa` |
+| **Access Mode** | `READ_ONLY_EVIDENCE` (`--read-only`) |
+| **Loaded SKILL.md** | `.agents/skills/masarak-e2e-browser-tester/SKILL.md` |
+| **Skill SHA-256** | `BED7DB50C0A51E9057F72814493019394367542226ACC8888C7D7521DDF86D85` |
+| **Session / Conversation ID** | `7961ebf0-97cf-4050-b796-ff193e8a075e` |
+| **Relay Status** | `completed` (`readOnly=True`, `readOnlyViolation=True`) |
+| **Runner (`run-readonly.ps1`) Exit Code** | `1` |
+| **Git Tree Diff Before vs After Run** | Unchanged during run: `True` (pre-existing ENR-01 dirty tree causes Runner readOnlyViolation flag even with 0 edits by agent) |
+| **Artifact Directory** | `C:\Users\Geny\AppData\Local\Temp\masarak-workflow-20261203-030606-636` |
+
+---
+
+# COLLAB-01 QA & Connected E2E Investigation Report
+
+> **Mode:** Strictly Read-Only Investigation (no files modified, no browsers or servers launched)  
+> **Scope:** Current Playwright coverage classification, four-role user journey matrix, connected E2E specification (`INT-01`..`INT-06` + Plan A / Plan B), and conflict-free test ownership split.
+
+---
+
+## 1. Strict Classification of Current Browser & Integration Coverage
+
+| Coverage Tier | Suite / Evidence | Execution Target | Verified Scope & Status |
+|---|---|---|---|
+| **Smoke Launch Only** | [browser.smoke.spec.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/e2e/browser.smoke.spec.ts) | `about:blank` | Legacy MAS-01 smoke check; excluded from [playwright.config.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/playwright.config.ts) (`testDir: './tests/e2e'`). Proves Chromium launch only. |
+| **Mocked API E2E Baseline** | [auth.spec.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/specs/auth.spec.ts), [role-access.spec.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/specs/role-access.spec.ts), [visual-baseline.spec.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/specs/visual-baseline.spec.ts) | Angular dev server (`http://127.0.0.1:4200`) + [mock-api.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/helpers/mock-api.ts) | Intercepts `https://localhost:49179` via `context.route`, validates request contracts (`validateContract`), blocks WebSockets (`1008`) and external egress, disables SignalR (`MAS-01.2 realtime disabled`), enforces zero unhandled console/page errors via [auth.fixture.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/fixtures/auth.fixture.ts). Covers 29 auth specs, 45 role/guard/history specs, and 5 visual baseline specs across 4 projects (`chromium` 1280×800, `chromium-1440` 1440×900, `chromium-mobile-375` 375×667, `chromium-mobile-390` 390×844). |
+| **Mocked ENR-01 UI Baseline** | [enr-01.spec.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts) | Angular dev server + `mock-api.ts` | 6 specs (`TC-ENR-01-01`..`06`) using `role: 'Parent'`. Latest recorded run in [results.json](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/tests/e2e/.artifacts/results.json) (2026-12-02T21:57:35Z) ran `12` tests across `chromium` and `chromium-mobile-390` (`expected: 12`, `skipped: 0`, `unexpected: 0`). **Caveat:** uses mocked `/api/subscriptions/checkout/verify` and `200` empty `checkoutUrl` for `AdminReview`, whereas real [SubscriptionController.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/SubscriptionController.cs#L70-L96) returns HTTP `202` `AdminReviewResult` on `/checkout` and exposes `/verify` + `/checkout/verify`. |
+| **Planned (Not Yet Present)** | `stu-01-persubject-dashboard.spec.ts`, `tests/e2e/audits/*`, `tests/exam-lifecycle/*`, `tests/integration/*` | — | Defined in [STU-01-PERSUBJECT-DASHBOARD-ADDENDUM-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/STU-01-PERSUBJECT-DASHBOARD-ADDENDUM-v1.0.md), [MAS-02-PLAN-v1.1.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/MAS-02-PLAN-v1.1.md), and [EXM-01-IMPLEMENTATION-PLAN-v1.0.md](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/docs/improvement/EXM-01-IMPLEMENTATION-PLAN-v1.0.md), but **absent from disk**. |
+| **Backend Unit/Service Tests (Non-Browser)** | [HybridEnrollmentTests.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs) | `InMemoryDatabase` + `Moq` | Defined in [HybridEnrollmentFixture.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.Tests.HybridEnrollment/HybridEnrollmentFixture.cs); `CreateIsolatedSqlServerDatabaseAsync()` exists as a helper, and controller/hub tests (`T_ENR_SEC_03`, `LiveSessionHub`) invoke C# classes in-process. Not a browser or live HTTP server run. |
+| **Real-API Connected E2E** | **None (`0` tests)** | Live `.NET 9 API` + SQL Server + Angular | **0 passing connected E2E tests exist today.** No Playwright spec executes against real JWT auth, EF Core SQL Server persistence, `SubscriptionAccessMiddleware`, SignalR hubs, or background jobs. |
+| **EXM-01 UI Defect Probe** | [playwright-probe.json](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/scratch/exm01-evidence/playwright-probe.json) | Mocked Angular Dev Server (`127.0.0.1:4219`, no live API/DB) | Diagnostic probe confirming 4 live frontend EXM-01 defects (details below). |
+
+### EXM-01 UI Defect Probe Verification ([playwright-probe.json](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/scratch/exm01-evidence/playwright-probe.json))
+All five probe values cross-verified against current source files:
+1. `teacherExamsRows: 0` & `teacherCreatorTitleVisible: true` — Teacher list ([teacher-exams.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/teacher/components/teacher-exams/teacher-exams.html#L79-L86)) only exposes Publish/Close buttons (no Edit/Reopen Draft link), while [exam-creator.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-creator/exam-creator.component.ts#L86-L117) calls `createExam()` unconditionally on `onSaveMeta()` without reusing `createdExam()`.
+2. `studentFillInBlankInputCount: 0` — Confirmed in [answer-input.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/components/answer-input/answer-input.component.ts#L99-L102): `isTextQuestion()` checks `text | short | essay`, omitting `fillinblank`.
+3. `studentTimerTextWhenServerReturnedZero: "29:59"` — Confirmed in [exams.component.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/pages/exams/exams.component.html#L202-L204) (`active.secondsRemaining || (selectedExam()?.exam?.durationMinutes || 0) * 60` treats `0` as falsy), [student.service.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.ts#L687) (synthesizes `startedAt: new Date().toISOString()`), and [exam-timer.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/components/exam-timer/exam-timer.component.ts#L73-L80) (subtracts elapsed time from `secondsRemaining`).
+4. `answerPostCountDuringStart: 0` — Confirmed in [exam-attempt.store.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/services/exam-attempt.store.ts#L72-L92): autosave relies on a 30s interval + `throttleTime(5000)` + `switchMap` (cancels in-flight POSTs) and swallows errors silently (`isSaving: false`).
+
+---
+
+## 2. Cross-Role User Journey Matrix (Student, Parent, Teacher, Admin)
+
+| Role | Journey | Current Status | Code & Test Evidence |
+|---|---|---|---|
+| **All Roles** | Login, Logout, Token Persistence, Role Guard Redirects, History Back/Forward, Layout RTL | **Working (Mocked)** / **Untested (Connected)** | Verified in `auth.spec.ts`, `role-access.spec.ts`, `visual-baseline.spec.ts`; `<html lang="ar" dir="rtl">` in [index.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/index.html#L2) and collapsible RTL sidebar in [dashboard-layout.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/layouts/dashboard-layout/dashboard-layout.html). No connected E2E against real JWT refresh/lockout. |
+| **All Roles** | Profile (`/dashboard/profile`), Change Password (`/dashboard/change-password`), Chat (`/dashboard/chat`), Notifications | **Untested (Browser)** | Only `GET /api/profile` (4 roles) and `GET /api/notifications` (empty) are exercised in `auth.spec.ts`; password change, SignalR chat/notifications, and profile updates have zero E2E assertions. |
+| **Student** | Dashboard load (`/dashboard/student`) for placed `FullCurriculum` | **Working (Mocked)** / **Untested (Connected)** | `role-access.spec.ts` + `visual-baseline.spec.ts`. |
+| **Student** | PerSubject Dashboard (`/dashboard/student`) — >4 courses, unplaced `404` / `PaidReview` / `402` handling, upcoming schedule slice, RTL fallbacks | **Broken** | [student.service.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.ts#L370-L385) aborts `getDashboardData()` on `getMyClass()` `404`; [error.interceptor.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/core/interceptors/error.interceptor.ts#L18-L27) redirects `402` to `/plans` and toasts `404`; [dashboard.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/student/pages/dashboard/dashboard.component.ts#L43-L44) hard-caps `recentCourses` to 4 and `upcomingSchedule` to first 3 without date/status filtering. |
+| **Student** | Hybrid PerSubject Checkout (`/plans` -> `/checkout-success`) | **Partially Working (Mocked)** / **Broken Post-Checkout Redirect** | Picker & verification states pass in `enr-01.spec.ts` (mocked). However, [checkout-success-component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.ts#L62-L67) navigates Student to `/schedule`, which does not exist in [app.routes.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/app.routes.ts) (wildcard `**` redirects to `/`; real route is `/dashboard/student/schedule`). |
+| **Student** | Timed Exam Attempt, `FillInBlank`, Autosave, Recovery, Expiry, Result Gating (`/dashboard/student/exams`, `/exams/result/:id`) | **Broken** | Verified by probe + source + `EXM-01`: `FillInBlank` renders 0 inputs; zero remaining time displays `29:59`; autosave uses `switchMap` and drops errors silently; no `GET .../attempt` recovery; pre-release key/score leakage documented in `EXM-01-IMPLEMENTATION-PLAN-v1.0.md`. |
+| **Student** | Courses, Lessons, Content Library, Assignments, Attendance, Grades, Insights, Live Room (`/dashboard/student/...`) | **Untested (Browser)** | Backend PerSubject filtering unit-tested in `HybridEnrollmentTests.T_ENR_SEC_03`, zero Playwright specs. |
+| **Parent** | Dashboard & Linked-Student Selector (`/dashboard/parent`) | **Working (Mocked)** / **Untested (Connected)** | Verified in `role-access.spec.ts` & `visual-baseline.spec.ts`. |
+| **Parent** | Hybrid PerSubject Checkout from `/dashboard/parent/subscriptions` | **Broken** | [parent-subscriptions.component.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/parent/pages/subscriptions/parent-subscriptions.component.html#L101-L106) sets `[handleCheckout]="false"` on `<plans-component>`, bypassing the hybrid subject/section picker, and [parent-subscriptions.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/parent/pages/subscriptions/parent-subscriptions.component.ts#L81-L97) calls `parentService.subscribeForChild()` without `subjectIds` or `preferredClassId`. (`enr-01.spec.ts` worked around this by navigating to `/plans`.) |
+| **Parent** | Child Schedule (`/dashboard/parent/schedule/:studentId`), Smart Reports (`/reports/:studentId`), Attendance (`/attendance/:studentId`), Alerts, Link Student | **Untested (Browser)** / **Grades Academic-Year Risk** | Zero Playwright specs for child schedule, smart reports, attendance, or linkage. `EXM-01` identified academic-year mismatch (`2026` vs `2026-2027`) on `/api/parent/children/{childId}/grades` ([SecuredControllers.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/SecuredControllers.cs#L114-L121)). |
+| **Teacher** | Dashboard (`/dashboard/teacher`) | **Working (Mocked)** / **Untested (Connected)** | Verified in `role-access.spec.ts` & `visual-baseline.spec.ts`. |
+| **Teacher** | Exam Authoring, Draft Reopen/Edit, Question Answer-Key Edit, Publish (`/dashboard/teacher/exams`, `/assessment/exams/create`) | **Broken** | `teacher-exams.html` has no edit-draft link; `exam-creator.component.ts` re-creates drafts on Back/Next; [question-editor.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/question-editor/question-editor.component.ts#L53-L65) omits `correctAnswer` when patching edit mode. |
+| **Teacher** | Essay/Manual Grading & Completion Navigation (`/dashboard/teacher/assessment/grading`, `/grading/exam/:studentExamId`) | **Broken** | [exam-grader.component.html](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.html#L31) uses `routerLink` without `RouterLink` in [exam-grader.component.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/teacher/pages/assessment/exam-grader/exam-grader.component.ts#L13) `imports`. |
+| **Teacher** | Courses, Lessons, Students, Question Bank, Assignments, Live Sessions, Attendance, Analytics (`/dashboard/teacher/...`) | **Untested (Browser)** | Zero Playwright specs. |
+| **Admin** | Dashboard (`/dashboard/admin`) | **Working (Mocked)** / **Untested (Connected)** | Verified in `role-access.spec.ts` & `visual-baseline.spec.ts`. |
+| **Admin** | Hybrid Enrollment Review Queue & Section Capacity Resolution (`/dashboard/admin/academic`) | **Broken (Frontend Missing)** / **Backend Present** | [AcademicAdminController.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Controllers/AcademicAdminController.cs#L240-L289) implements `GET hybrid-enrollments` and `POST hybrid-enrollments/resolve`, but [academic-management.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/app/features/admin/components/academic-management/academic-management.ts#L19-L93) only has the 6 legacy tabs (`grades`, `subjects`, `classes`, `roster`, `teachers`, `specializations`) with no hybrid queue or resolution drawer. |
+| **Admin** | Users, Teachers Directory, Schedule, Content Moderation, Subscriptions, Plans, Platform Analytics, Heatmap, Prompt Editor | **Untested (Browser)** | Zero Playwright specs. |
+
+---
+
+## 3. Connected Playwright E2E Specification (`INT-01`..`INT-06` & Plan A / Plan B Acceptance)
+
+### 3.1 Plan A vs Plan B Acceptance Tiers
+
+| Tier | Mode | Purpose | Required Gate Outcome |
+|---|---|---|---|
+| **Plan A (Mocked Frontend & Visual Contract Gate)** | `tests/e2e/` (`playwright.config.ts`) + `mock-api.ts` | Deterministic Angular routing, RBAC guards, form validation, offline/jitter recovery UI, WCAG/RTL layout & pixel-exact visual baselines without backend variance. | `100%` pass across all 4 projects (`chromium`, `chromium-1440`, `chromium-mobile-375`, `chromium-mobile-390`), `retries: 0`, `0` skipped, `0` audit violations. |
+| **Plan B (Connected Full-Stack Integration Gate)** | `tests/integration/` (`INT-01`..`INT-06`) + `tests/exam-lifecycle/` (`E2E_EXM_01`..`04`) | Real Angular + real ASP.NET Core 9 API + disposable SQL Server database verifying JWTs, EF Core persistence, `SubscriptionAccessMiddleware`, concurrency/CAS, SignalR, and cross-role data integrity end-to-end. | `100%` pass (`exit code 0`), `> 0` tests executed, real HTTP `2xx`/`4xx` assertions from live API, clean console/network ledger, failure traces retained. |
+
+### 3.2 Environment Isolation, Startup, and Seed Fixtures (Never Touch `MasarakDB`)
+
+1. **Disposable SQL Database Only:**
+   - Supply explicit env var `MASARAK_INT_TEST_SQL` pointing to a unique per-run database name prefixed `MasarakInt_<runId>` (mirroring `EXM_TEST_SQL_CONNECTION` / `MasarakExm01_*`).
+   - Startup guard: abort immediately if the connection string targets `MasarakDB`, lacks `MasarakInt_`, or fails `MigrateAsync()`.
+2. **Isolated API Process (`Masarak.API`):**
+   - Because [Program.cs](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/Masarak.API/Program.cs#L14-L125) runs `await db.Database.MigrateAsync()` and `DatabaseSeeder` on startup, launch `Masarak.API` on a dedicated loopback port (e.g., `http://127.0.0.1:5052`) with environment overrides:
+     - `ASPNETCORE_ENVIRONMENT=Development` (or `IntegrationTest`)
+     - `ConnectionStrings__DefaultConnection=<MASARAK_INT_TEST_SQL>`
+     - `Cors__AllowedOrigins__0=http://127.0.0.1:4202`
+     - Test-only `JwtSettings`, fake/test-mode `IStripeService` and `IAgoraTokenService` (zero external Stripe/Agora/AI network calls).
+   - Poll `http://127.0.0.1:5052/swagger/v1/swagger.json` (or health/plans endpoint `/api/plans`) before launching Playwright.
+3. **Isolated Angular Origin (`http://127.0.0.1:4202`):**
+   - Start Angular via Playwright `webServer` on `--host 127.0.0.1 --port 4202 --configuration development --prebundle=false --hmr=false --live-reload=false` (`reuseExistingServer: false`).
+   - Because [environment.development.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/src/environments/environment.development.ts) sets `apiUrl: 'https://localhost:49179/api'`, either:
+     - Pass `--proxy-config` with a test-only relative/loopback forwarder or have the Playwright connected fixture intercept `https://localhost:49179/**` and **pass-through** (`route.fetch({ url: rewrittenUrl })`) to `http://127.0.0.1:5052` (preserving headers, method, body, cookies, and live API status/JSON without mocking any response), OR bind the test API directly to a dedicated test port via Angular environment/proxy.
+     - Note: SignalR `/hubs/notifications` & `/hubs/live-session` must connect to the real test API port (not blocked as in Plan A) when testing `INT-05`.
+4. **Synthetic Seed Accounts & Academic Fixtures:**
+   - Distinct `UserId` vs `StudentId` values (do not rely on `DatabaseSeeder` alone; seed deterministic integration records after `MigrateAsync()`):
+
+| Fixture ID | Role | UserId / EntityId | Purpose |
+|---|---|---|---|
+| `INT_ADMIN` | `Admin` | `UserId: 3001` | Academic setup, hybrid review resolution (`SelectSection`), user/subscription oversight |
+| `INT_TEACHER_1` | `Teacher` | `UserId: 2001`, `TeacherId: 201` | Assigned to Grade 10, Class `10-A`, Subject Math (`101`) |
+| `INT_TEACHER_2` | `Teacher` | `UserId: 2002`, `TeacherId: 202` | Assigned to Class `10-B`, Subject Science (`102`) — cross-teacher isolation |
+| `INT_STUDENT_FULL` | `Student` | `UserId: 4001`, `StudentId: 41` | Active `FullCurriculum` + `FullClass` placement in `10-A` |
+| `INT_STUDENT_HYB` | `Student` | `UserId: 4002`, `StudentId: 42` | Grade 10; starts unsubscribed, purchases `PerSubject` (Math only) |
+| `INT_STUDENT_UNSUB` | `Student` | `UserId: 4003`, `StudentId: 43` | Active student with no subscription (`402` gating) |
+| `INT_PARENT_LINKED` | `Parent` | `UserId: 5001` | Linked to `INT_STUDENT_HYB` (`4002`) via `ParentStudentLink` |
+| `INT_PARENT_UNLINKED` | `Parent` | `UserId: 5002` | Valid parent account with zero link to `4002` (`403` isolation) |
+
+### 3.3 Connected Integration Test Matrix (`INT-01`..`INT-06`)
+
+| ID | User Journey & Preconditions | Connected Assertions (Real API + SQL + Browser) | Viewports & RTL |
+|---|---|---|---|
+| **`INT-01`** | **Real Auth, JWT Lifecycle & Cross-Role Boundary:** Anonymous visits `/dashboard/*`; each role (`Admin`, `Teacher`, `Student`, `Parent`) logs in via `/auth/login`; attempts cross-role routes and direct cross-role API calls; logs out. | Real `POST /api/auth/login` returns valid JWT & refresh token; `localStorage` populated; Angular guards block foreign routes; direct forged/cross-role API calls return `401`/`403` from backend `AppPolicies`; `POST /api/auth/logout` revokes/clears state and Browser Back lands on `/auth/login`. | `1440×900`, `1280×800`, `768×1024`, `390×844`; `dir="rtl"` |
+| **`INT-02`** | **Hybrid PerSubject Purchase -> Verify -> Placement & Review Resolution (ENR-01):** `INT_PARENT_LINKED` selects `INT_STUDENT_HYB`, picks `PerSubject` (Math) + eligible section `10-A`, checks out (test-mode gateway) -> `/checkout-success` verifies (`Confirmed`). Second fixture fills `10-A` to capacity -> `AdminReview` (`202`) / `PaidReview` -> `INT_ADMIN` resolves via `/dashboard/admin/academic` -> purchaser resumes & confirms. | Real `GET /api/subscriptions/checkout/options` returns teacher & schedule; `POST /api/subscriptions/checkout` creates `HybridEnrollmentRequest`; `POST /api/subscriptions/verify` transitions to `Confirmed` and creates `StudentClass` + `StudentClassSubject`; Admin resolution enforces `version` concurrency (`409` on stale version); unlinked `INT_PARENT_UNLINKED` receives `403`. | `1280×800`, `768×1024` (`767` breakpoint check), `390×844` |
+| **`INT-03`** | **PerSubject Student Dashboard, 402/404 Handling & Subject Isolation (STU-01):** `INT_STUDENT_UNSUB` visits `/dashboard/student` (`402`); `INT_STUDENT_HYB` visits before placement (`404` awaiting placement) and after confirmation (placed with Math only, plus 5-subject fixture). | Real `402 SUBSCRIPTION_REQUIRED` from `SubscriptionAccessMiddleware` and missing-placement `404` render Arabic copy cleanly without toast loops; placed PerSubject dashboard renders only entitled subjects with `teacherName` and future/live schedule; unpurchased Science subject/session/grade is absent and direct `/api/student/sessions/{scienceSessionId}/token` returns `403`. | `1440×900`, `1280×800`, `768×1024`, `390×844` (plus `767px` reflow) |
+| **`INT-04`** | **End-to-End Assessment & Exam Lifecycle (EXM-01 Cross-Role):** `INT_TEACHER_1` creates Draft exam (MCQ + `FillInBlank` + Essay), edits key, publishes; `INT_STUDENT_FULL` starts, answers `FillInBlank`, reloads (resumes via `GET .../attempt`), handles offline/reconnect autosave & CAS revision, submits; `INT_TEACHER_1` grades Essay; `INT_STUDENT_FULL` & `INT_PARENT_LINKED` view results before and after `EndTime`. | Single Draft row created; key restored on edit; `FillInBlank` input usable; reload preserves attempt ID and `secondsRemaining`; pre-release submit/result hides keys/scores/feedback; post-`EndTime` release exposes exact composite score to student and `/api/parent/children/{childId}/grades` to `INT_PARENT_LINKED`; `INT_PARENT_UNLINKED` & `INT_TEACHER_2` receive `403`. | `1440×900`, `1280×800`, `768×1024`, `390×844` |
+| **`INT-05`** | **Live Session, SignalR Realtime & Attendance Scoping:** `INT_TEACHER_1` opens live session (`LiveSessionHub`), `INT_STUDENT_HYB` (entitled Math) joins session & receives Agora token payload (`appId`, `token`, `channelName`, `uid`) + attendance record; `INT_STUDENT_HYB` attempts to join `INT_TEACHER_2` Science session. | SignalR WebSocket negotiates & connects (`200` / `101` WebSocket) for `NotificationHub` and `LiveSessionHub`; entitled student joins room & marks attendance once; unentitled student receives `HubException` / `403` with zero group join or Agora token issuance; `NotificationHub` pushes durable review/grading alerts. | `1280×800`, `390×844` |
+| **`INT-06`** | **Admin Academic Core, Parent Child Switching & Negative/RTL Integrity:** `INT_ADMIN` creates class/teaching assignment and tests capacity floor guard (`409` below active + held seats); `INT_PARENT_LINKED` switches children across `/dashboard/parent/schedule/:id`, `/attendance/:id`, `/reports/:id`. | Displayed child name, URL `:studentId`, and API data stay synchronized across child switches; capacity reduction below active+held returns `409`; zero horizontal overflow (`scrollWidth <= clientWidth`), computed `direction === 'rtl'`, keyboard focus order & Escape modal dismissal verified across all tested views. | `1440×900`, `1280×800`, `768×1024`, `390×844` |
+
+### 3.4 Network, Console, RTL, and Artifact Assertions (Mandatory for Connected Runs)
+
+- **Console & Page Errors:** Fail any test on `pageerror` or `console.error` unless explicitly registered as an expected negative-path error (e.g., an intentional `403`/`409` test assertion).
+- **Network Ledger:** Record every HTTP/WebSocket request; fail on any HTTP `5xx`, unexpected `4xx`, or non-loopback external request (block/fulfill only known font CDN URLs if offline, or allow strictly `127.0.0.1`/`localhost`).
+- **RTL & Layout:** Assert `document.documentElement.dir === 'rtl'` and `getComputedStyle(root).direction === 'rtl'`; assert `document.documentElement.scrollWidth <= document.documentElement.clientWidth` at `1440×900`, `1280×800`, `768×1024` (and `767×1024` boundary), and `390×844`.
+- **Failure Trace & PII Redaction:** Retain `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`, `video: 'retain-on-failure'`, plus HTML & JSON reports; scrub JWTs (`Bearer ...`) and synthetic credentials from exported logs/summaries.
+
+---
+
+## 4. Ownership Split of Playwright Configs & Specs (Conflict-Free Parallelism)
+
+To allow parallel development across mocked UI/UX testing, EXM-01 connected lifecycle testing, and full-stack `INT-01`..`INT-06` integration testing without port, `testDir`, `storageState`, or artifact collisions:
+
+| Lane / Directory | Playwright Config & Discovery | Ports & Backend Mode | Auth State & Artifact Output | Owner / Scope |
+|---|---|---|---|---|
+| **Plan A — Mocked E2E & Visual Baseline** (`MasarkFront/MasarkFront-main/tests/e2e/`) | [playwright.config.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/playwright.config.ts) (`testDir: './tests/e2e'`, `testMatch: 'specs/**/*.spec.ts'`) | Angular `127.0.0.1:4200`; `mock-api.ts` intercepts `https://localhost:49179` (no .NET/SQL process) | `tests/e2e/.auth/<runId>/`, `tests/e2e/.artifacts/`, `tests/e2e/snapshots/baseline/` | **Frontend / UI QA Lane** — `auth.spec.ts`, `role-access.spec.ts`, `visual-baseline.spec.ts`, `enr-01.spec.ts`, planned `stu-01-persubject-dashboard.spec.ts` |
+| **MAS-02 UI/UX & Axe Audit** (`MasarkFront/MasarkFront-main/tests/e2e/audits/` — planned) | `tests/e2e/audits/playwright.config.ts` (`testMatch: '*.audit.spec.ts'`) | Angular `127.0.0.1:4200` (run serially when port 4200 is free) + deterministic audit mocks | `test-results/mas02/` | **UI/UX & A11y Specialist Lane** — `*.audit.spec.ts`, `verify-evidence.mjs` |
+| **EXM-01 Connected Lifecycle** (`MasarkFront/MasarkFront-main/tests/exam-lifecycle/` — planned) | `tests/exam-lifecycle/playwright.config.ts` (`testDir: '.'`, `testMatch: 'exam-lifecycle.spec.ts'`) | Dedicated loopback Angular + isolated `Masarak.API` launched by `Masarak.Tests.ExamLifecycle/ExamLifecycleConnectedTests.cs` against `MasarakExm01_<runId>` SQL DB | `tests/exam-lifecycle/.auth/`, `tests/exam-lifecycle/.artifacts/` + TRX | **EXM-01 Implementation / QA Lane** — `E2E_EXM_01`..`04` only |
+| **Plan B — Cross-Module Connected E2E** (`MasarkFront/MasarkFront-main/tests/integration/` — proposed) | `tests/integration/playwright.config.ts` (`testDir: '.'`, `testMatch: 'specs/int-*.spec.ts'`) | Dedicated Angular `127.0.0.1:4202` + isolated `Masarak.API` `127.0.0.1:5052` against `MasarakInt_<runId>` SQL DB | `tests/integration/.auth/`, `tests/integration/.artifacts/` | **COLLAB-01 Connected E2E Lane** — `INT-01`..`INT-06`, real JWT + SignalR + SQL integration helpers |
+
+### Non-Conflict Rules
+1. **Separate Ports:** Plan A uses `4200`; Plan B (`tests/integration/`) uses `4202` + API `5052`; `tests/exam-lifecycle/` uses dynamic/dedicated ephemeral loopback ports owned by `ExamLifecycleConnectedTests`.
+2. **Scoped `testDir` / `testMatch`:** Root [playwright.config.ts](file:///D:/ITI/MVC/final%20project/Masarak/Masarak/MasarkFront/MasarkFront-main/playwright.config.ts) discovers only `tests/e2e/specs/**/*.spec.ts`, so files placed under `tests/exam-lifecycle/` or `tests/integration/` never pollute Plan A runs.
+3. **Isolated Artifacts & `.auth`:** Each config writes exclusively to its own `.auth/` and `.artifacts/` subfolder (all gitignored) and never shares `storageState` files between mocked and real-JWT runs.
+4. **Shared UI Fixes Stay Out of Test Lanes:** Defects identified in Section 2 (`answer-input.component.ts`, `exam-timer.component.ts`, `exam-attempt.store.ts`, `exam-creator.component.ts`, `question-editor.component.ts`, `exam-grader.component.ts`, `parent-subscriptions.component.ts`, `checkout-success-component.ts`, `academic-management.ts`, `student.service.ts`) remain owned by the Frontend/Backend engineering lanes; QA specs assert real behavior and fail cleanly until those fixes land.

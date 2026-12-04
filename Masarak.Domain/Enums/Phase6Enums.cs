@@ -31,7 +31,10 @@ namespace Masarak.Domain.Enums
         LowPerformanceAlert,
 
         // General
-        SubscriptionActivated
+        SubscriptionActivated,
+
+        // ENR-01 Hybrid Enrollment Review
+        HybridEnrollmentReview
     }
 
     /// <summary>
@@ -42,5 +45,21 @@ namespace Masarak.Domain.Enums
     {
         InApp,
         Email  // Phase 7 stub — not implemented yet
+    }
+
+    /// <summary>
+    /// ENR-01: Workflow state of a hybrid enrollment request.
+    /// </summary>
+    public enum HybridEnrollmentState
+    {
+        AdminReview,
+        ReadyForCheckout,
+        CreatingCheckout,
+        AwaitingPayment,
+        Confirmed,
+        Expired,
+        PaidReview,
+        Refunded,
+        LegacyUnassigned
     }
 }

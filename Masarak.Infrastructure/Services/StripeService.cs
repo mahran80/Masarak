@@ -23,12 +23,43 @@ namespace Masarak.Infrastructure.Services
             StripeConfiguration.ApiKey = _settings.SecretKey;
         }
 
-        public async Task<(string CheckoutUrl, string SessionId)> CreateCheckoutSessionAsync(
+        public Task<(string CheckoutUrl, string SessionId)> CreateCheckoutSessionAsync(
             int userId, int planId, string planName, decimal price, string currency, 
             string successUrl, string cancelUrl, CancellationToken ct = default)
         {
+            return CreateCheckoutSessionAsync(userId, planId, planName, price, currency, successUrl, cancelUrl, null, null, null, null, ct);
+        }
+
+        public async Task<(string CheckoutUrl, string SessionId)> CreateCheckoutSessionAsync(
+            int userId, int planId, string planName, decimal price, string currency,
+            string successUrl, string cancelUrl,
+            Guid? requestId,
+            string? idempotencyKey,
+            DateTime? expiresAt,
+            Dictionary<string, string>? metadata,
+            CancellationToken ct = default)
+        {
             try
             {
+                var sessionMetadata = new Dictionary<string, string>
+                {
+                    { "UserId", userId.ToString() },
+                    { "PlanId", planId.ToString() }
+                };
+
+                if (requestId.HasValue)
+                {
+                    sessionMetadata["RequestId"] = requestId.Value.ToString();
+                }
+
+                if (metadata != null)
+                {
+                    foreach (var kvp in metadata)
+                    {
+                        sessionMetadata[kvp.Key] = kvp.Value;
+                    }
+                }
+
                 var options = new SessionCreateOptions
                 {
                     PaymentMethodTypes = new List<string> { "card" },
@@ -52,24 +83,29 @@ namespace Masarak.Infrastructure.Services
                     Mode = "subscription", // Using subscription mode for automatic billing & prorations
                     SubscriptionData = new SessionSubscriptionDataOptions
                     {
-                        Metadata = new Dictionary<string, string>
-                        {
-                            { "UserId", userId.ToString() },
-                            { "PlanId", planId.ToString() }
-                        }
+                        Metadata = sessionMetadata
                     },
                     SuccessUrl = successUrl + (successUrl.Contains("?") ? "&" : "?") + "session_id={CHECKOUT_SESSION_ID}",
                     CancelUrl = cancelUrl,
                     ClientReferenceId = $"{userId}_{planId}",
-                    Metadata = new Dictionary<string, string>
-                    {
-                        { "UserId", userId.ToString() },
-                        { "PlanId", planId.ToString() }
-                    }
+                    Metadata = sessionMetadata
                 };
 
+                if (expiresAt.HasValue)
+                {
+                    // Stripe requires ExpiresAt in UTC and at least 30 minutes in the future
+                    var minExpiry = DateTime.UtcNow.AddMinutes(31);
+                    options.ExpiresAt = expiresAt.Value > minExpiry ? expiresAt.Value : minExpiry;
+                }
+
+                RequestOptions? requestOptions = null;
+                if (!string.IsNullOrWhiteSpace(idempotencyKey))
+                {
+                    requestOptions = new RequestOptions { IdempotencyKey = idempotencyKey };
+                }
+
                 var service = new Stripe.Checkout.SessionService();
-                var session = await service.CreateAsync(options, cancellationToken: ct);
+                var session = await service.CreateAsync(options, requestOptions, cancellationToken: ct);
 
                 return (session.Url, session.Id);
             }
@@ -79,7 +115,7 @@ namespace Masarak.Infrastructure.Services
                 if (_env.IsDevelopment())
                 {
                     _logger.LogInformation("Falling back to simulated development checkout session.");
-                    var mockSessionId = $"mock_session_{Guid.NewGuid():N}";
+                    var mockSessionId = requestId.HasValue ? $"mock_session_{requestId.Value:N}" : $"mock_session_{Guid.NewGuid():N}";
                     var separator = successUrl.Contains("?") ? "&" : "?";
                     var mockUrl = $"{successUrl}{separator}session_id={mockSessionId}";
                     return (mockUrl, mockSessionId);
@@ -139,13 +175,23 @@ namespace Masarak.Infrastructure.Services
 
         public bool ValidateWebhookSignature(string payload, string signature)
         {
+            if (string.IsNullOrWhiteSpace(_settings.WebhookSecret) ||
+                string.IsNullOrWhiteSpace(payload) ||
+                string.IsNullOrWhiteSpace(signature))
+            {
+                return false;
+            }
+
             try
             {
-                // This throws an exception if invalid
-                EventUtility.ConstructEvent(payload, signature, _settings.WebhookSecret);
+                EventUtility.ConstructEvent(payload, signature, _settings.WebhookSecret, throwOnApiVersionMismatch: false);
                 return true;
             }
             catch (StripeException)
+            {
+                return false;
+            }
+            catch (ArgumentException)
             {
                 return false;
             }
@@ -153,7 +199,129 @@ namespace Masarak.Infrastructure.Services
 
         public Stripe.Event ParseWebhookEvent(string payload, string signature)
         {
-            return EventUtility.ConstructEvent(payload, signature, _settings.WebhookSecret);
+            if (string.IsNullOrWhiteSpace(_settings.WebhookSecret))
+                throw new UnauthorizedAccessException("Webhook signing secret is not configured.");
+
+            if (string.IsNullOrWhiteSpace(payload) || string.IsNullOrWhiteSpace(signature))
+                throw new UnauthorizedAccessException("Missing webhook payload or Stripe-Signature header.");
+
+            try
+            {
+                return EventUtility.ConstructEvent(payload, signature, _settings.WebhookSecret, throwOnApiVersionMismatch: false);
+            }
+            catch (StripeException ex)
+            {
+                throw new UnauthorizedAccessException("Invalid webhook signature.", ex);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new UnauthorizedAccessException("Invalid webhook payload or signature.", ex);
+            }
+        }
+
+        public async Task<Session?> GetSessionAsync(string sessionId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || sessionId.StartsWith("mock_session_", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            try
+            {
+                var service = new Stripe.Checkout.SessionService();
+                return await service.GetAsync(sessionId, cancellationToken: ct);
+            }
+            catch (StripeException ex)
+            {
+                _logger.LogWarning(ex, "Failed to retrieve Stripe session {SessionId}: {Message}", sessionId, ex.Message);
+                throw;
+            }
+        }
+
+        public async Task ExpireSessionAsync(string sessionId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || sessionId.StartsWith("mock_session_", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            try
+            {
+                var service = new Stripe.Checkout.SessionService();
+                await service.ExpireAsync(sessionId, cancellationToken: ct);
+            }
+            catch (StripeException ex)
+            {
+                _logger.LogWarning(ex, "Failed to expire Stripe session {SessionId}: {Message}", sessionId, ex.Message);
+            }
+        }
+
+        public async Task<bool> VerifyRefundAndCancellationAsync(
+            string? stripeSessionId,
+            string? stripeSubscriptionId,
+            string? stripePaymentIntentId,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(stripeSessionId) &&
+                string.IsNullOrWhiteSpace(stripeSubscriptionId) &&
+                string.IsNullOrWhiteSpace(stripePaymentIntentId))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(stripeSubscriptionId))
+                {
+                    var subService = new Stripe.SubscriptionService();
+                    var stripeSub = await subService.GetAsync(stripeSubscriptionId, cancellationToken: ct);
+                    if (stripeSub == null || !string.Equals(stripeSub.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(stripePaymentIntentId))
+                {
+                    var refundService = new Stripe.RefundService();
+                    var refunds = await refundService.ListAsync(
+                        new RefundListOptions { PaymentIntent = stripePaymentIntentId, Limit = 10 },
+                        cancellationToken: ct);
+
+                    var piService = new Stripe.PaymentIntentService();
+                    var pi = await piService.GetAsync(stripePaymentIntentId, cancellationToken: ct);
+                    if (pi == null)
+                        return false;
+
+                    var succeededRefunded = refunds?.Data?
+                        .Where(r => string.Equals(r.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                        .Sum(r => r.Amount) ?? 0;
+
+                    if (succeededRefunded < pi.AmountReceived || pi.AmountReceived <= 0)
+                    {
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                if (!string.IsNullOrWhiteSpace(stripeSessionId))
+                {
+                    var sessionService = new Stripe.Checkout.SessionService();
+                    var session = await sessionService.GetAsync(stripeSessionId, cancellationToken: ct);
+                    if (session == null || string.IsNullOrWhiteSpace(session.PaymentIntentId))
+                        return false;
+
+                    return await VerifyRefundAndCancellationAsync(null, stripeSubscriptionId ?? session.SubscriptionId, session.PaymentIntentId, ct);
+                }
+
+                return false;
+            }
+            catch (StripeException ex)
+            {
+                _logger.LogWarning(ex, "Stripe refund/cancellation verification failed closed: {Message}", ex.Message);
+                return false;
+            }
         }
     }
 }

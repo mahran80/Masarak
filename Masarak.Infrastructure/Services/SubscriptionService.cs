@@ -14,6 +14,7 @@ namespace Masarak.Infrastructure.Services
         private readonly IUserRepository _userRepository;
         private readonly IStripeService _stripeService;
         private readonly ISubscriptionAccessService _accessService;
+        private readonly HybridEnrollmentService? _hybridService;
 
         public SubscriptionService(
             ISubscriptionRepository subscriptionRepository,
@@ -22,7 +23,8 @@ namespace Masarak.Infrastructure.Services
             IParentStudentLinkRepository linkRepository,
             IUserRepository userRepository,
             IStripeService stripeService,
-            ISubscriptionAccessService accessService)
+            ISubscriptionAccessService accessService,
+            IServiceProvider? serviceProvider = null)
         {
             _subscriptionRepository = subscriptionRepository;
             _planRepository = planRepository;
@@ -31,12 +33,23 @@ namespace Masarak.Infrastructure.Services
             _userRepository = userRepository;
             _stripeService = stripeService;
             _accessService = accessService;
+
+            if (serviceProvider != null)
+            {
+                _hybridService = serviceProvider.GetService(typeof(HybridEnrollmentService)) as HybridEnrollmentService
+                    ?? Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<HybridEnrollmentService>(serviceProvider);
+            }
         }
 
         public async Task<CheckoutResult> InitiateCheckoutAsync(int userId, InitiateCheckoutRequest request, CancellationToken ct = default)
         {
             var plan = await _planRepository.GetByIdAsync(request.PlanId, ct);
             if (plan == null) throw new InvalidOperationException("Plan not found.");
+
+            if (_hybridService != null && (plan.Type == PlanType.PerSubject || (request.SubjectIds != null && request.SubjectIds.Any())))
+            {
+                return await _hybridService.InitiateHybridCheckoutAsync(userId, request, ct);
+            }
 
             var activeSub = await _subscriptionRepository.GetActiveByUserIdAsync(userId, ct);
             if (activeSub != null) throw new InvalidOperationException("User already has an active subscription.");
@@ -81,9 +94,27 @@ namespace Masarak.Infrastructure.Services
                 var session = stripeEvent.Data.Object as Stripe.Checkout.Session;
                 if (session == null) return;
 
+                // Only settle on authoritative paid + complete status
+                bool isPaid = string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase) &&
+                              (string.IsNullOrEmpty(session.Status) || string.Equals(session.Status, "complete", StringComparison.OrdinalIgnoreCase));
+                if (!isPaid)
+                {
+                    return;
+                }
+
+                if (_hybridService != null)
+                {
+                    var hybridRes = await _hybridService.SettleHybridEnrollmentAsync(session.Id, callerUserId: null, isWebhook: true, stripeEventId: stripeEvent.Id, ct);
+                    if (hybridRes.Status != "NotFound")
+                    {
+                        return; // Successfully processed via unified hybrid settlement
+                    }
+                }
+
                 var subscription = await _subscriptionRepository.GetByStripeSessionIdAsync(session.Id, ct);
                 if (subscription != null && subscription.Status == SubscriptionStatus.Pending)
                 {
+                    // Ensure idempotent payment write without duplicating
                     subscription.Status = SubscriptionStatus.Active;
                     subscription.StartDate = DateTime.UtcNow;
                     subscription.EndDate = DateTime.UtcNow.AddDays(subscription.Plan.DurationDays);
@@ -108,6 +139,27 @@ namespace Masarak.Infrastructure.Services
                     await _accessService.InvalidateCacheAsync(subscription.UserId);
                 }
             }
+            else if (stripeEvent.Type == "checkout.session.expired" || stripeEvent.Type == "checkout.session.async_payment_failed")
+            {
+                var session = stripeEvent.Data.Object as Stripe.Checkout.Session;
+                if (session == null) return;
+
+                if (_hybridService != null)
+                {
+                    var expiredRes = await _hybridService.ExpireFromWebhookAsync(session.Id, stripeEvent.Id, ct);
+                    if (expiredRes.Status != "NotFound")
+                    {
+                        return;
+                    }
+                }
+
+                var subscription = await _subscriptionRepository.GetByStripeSessionIdAsync(session.Id, ct);
+                if (subscription != null && subscription.Status == SubscriptionStatus.Pending)
+                {
+                    subscription.Status = SubscriptionStatus.Cancelled;
+                    await _subscriptionRepository.UpdateAsync(subscription, ct);
+                }
+            }
             else if (stripeEvent.Type == "customer.subscription.updated")
             {
                 var stripeSub = stripeEvent.Data.Object as Stripe.Subscription;
@@ -116,13 +168,15 @@ namespace Masarak.Infrastructure.Services
                     var subscription = await _subscriptionRepository.GetByStripeSubscriptionIdAsync(stripeSub.Id, ct);
                     if (subscription != null && subscription.PlanId != newPlanId)
                     {
+                        if (subscription.Plan?.Type == PlanType.PerSubject)
+                        {
+                            return; // Do not silently overwrite PerSubject plan transitions
+                        }
+
                         var newPlan = await _planRepository.GetByIdAsync(newPlanId, ct);
-                        if (newPlan != null)
+                        if (newPlan != null && newPlan.Type != PlanType.PerSubject)
                         {
                             subscription.PlanId = newPlanId;
-                            // Optionally update EndDate based on new plan duration or keep it synced with Stripe's current_period_end
-                            // In a full Stripe Billing setup, we'd sync StartDate and EndDate directly from stripeSub.CurrentPeriodStart/End
-                            
                             await _subscriptionRepository.UpdateAsync(subscription, ct);
                             await _accessService.InvalidateCacheAsync(subscription.UserId);
                         }
@@ -133,8 +187,34 @@ namespace Masarak.Infrastructure.Services
 
         public async Task<bool> VerifyCheckoutSessionAsync(string sessionId, CancellationToken ct = default)
         {
+            return await VerifyCheckoutSessionAsync(callerUserId: 0, sessionId, ct);
+        }
+
+        public async Task<bool> VerifyCheckoutSessionAsync(int callerUserId, string sessionId, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || sessionId.StartsWith("mock_session_", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (_hybridService != null)
+            {
+                var hybridRes = await _hybridService.VerifyHybridCheckoutAsync(callerUserId, sessionId, ct);
+                if (hybridRes.Status == "Confirmed") return true;
+                if (hybridRes.Status != "NotFound") return false;
+            }
+
             var subscription = await _subscriptionRepository.GetByStripeSessionIdAsync(sessionId, ct);
             if (subscription == null) return false;
+
+            if (callerUserId > 0 && subscription.UserId != callerUserId)
+            {
+                var isLinkedParent = await _linkRepository.LinkExistsAsync(callerUserId, subscription.UserId, ct);
+                if (!isLinkedParent)
+                {
+                    throw new UnauthorizedAccessException("You are not authorized to verify this checkout session.");
+                }
+            }
             
             if (subscription.Status == SubscriptionStatus.Active) 
                 return true;
@@ -143,32 +223,22 @@ namespace Masarak.Infrastructure.Services
             string? stripeSubId = null;
             string? paymentIntentId = null;
 
-            if (sessionId.StartsWith("mock_session_"))
+            try
             {
-                isPaid = true;
-                stripeSubId = $"sub_mock_{Guid.NewGuid():N}";
-                paymentIntentId = $"pi_mock_{Guid.NewGuid():N}";
-            }
-            else
-            {
-                try
+                var session = await _stripeService.GetSessionAsync(sessionId, ct);
+                if (session != null &&
+                    string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrEmpty(session.Status) || string.Equals(session.Status, "complete", StringComparison.OrdinalIgnoreCase)))
                 {
-                    var service = new Stripe.Checkout.SessionService();
-                    var session = await service.GetAsync(sessionId, cancellationToken: ct);
-                    if (session.PaymentStatus == "paid")
-                    {
-                        isPaid = true;
-                        stripeSubId = session.SubscriptionId;
-                        paymentIntentId = session.PaymentIntentId;
-                    }
-                }
-                catch (Stripe.StripeException)
-                {
-                    // Fallback in development if Stripe key expired
                     isPaid = true;
-                    stripeSubId = $"sub_mock_{Guid.NewGuid():N}";
-                    paymentIntentId = $"pi_mock_{Guid.NewGuid():N}";
+                    stripeSubId = session.SubscriptionId;
+                    paymentIntentId = session.PaymentIntentId;
                 }
+            }
+            catch (Stripe.StripeException)
+            {
+                // Fail closed: Stripe gateway error must not activate subscription
+                isPaid = false;
             }
 
             if (isPaid)
@@ -219,6 +289,9 @@ namespace Masarak.Infrastructure.Services
             if (activeSub.PlanId == newPlanId)
                 throw new InvalidOperationException("Student is already on this plan.");
 
+            if (activeSub.Plan.Type == PlanType.PerSubject || newPlan.Type == PlanType.PerSubject)
+                throw new InvalidOperationException("409 HYBRID_PLAN_CHANGE_UNSUPPORTED: Switching into, out of, or between PerSubject plans is not supported through plan change.");
+
             bool isUpgrade = newPlan.PriceMonthly > activeSub.Plan.PriceMonthly;
 
             var checkoutUrl = await _stripeService.ChangeSubscriptionAsync(
@@ -256,6 +329,13 @@ namespace Masarak.Infrastructure.Services
 
             var activeSub = await _subscriptionRepository.GetActiveByUserIdAsync(request.StudentUserId, ct);
             if (activeSub != null) throw new InvalidOperationException("Student already has an active subscription.");
+
+            if (plan.Type == PlanType.PerSubject && _hybridService != null)
+            {
+                var hybridSub = await _hybridService.AdminManualActivateHybridAsync(adminId, request, plan, ct);
+                var loadedHybridSub = await _subscriptionRepository.GetByIdAsync(hybridSub.SubscriptionId, ct);
+                return MapToDto(loadedHybridSub!);
+            }
 
             var subscription = new Subscription
             {
@@ -437,6 +517,43 @@ namespace Masarak.Infrastructure.Services
                 await _userRepository.UpdateAsync(user, ct);
             }
             return user.StudentLinkageCode;
+        }
+
+        // ── ENR-01 Hybrid Enrollment Methods ─────────────────────────────────
+        public async Task<CheckoutOptionsDto> GetCheckoutOptionsAsync(int userId, int? planId, int? childStudentId, List<int>? subjectIds, DateTime? weekStart, CancellationToken ct = default)
+        {
+            if (_hybridService != null)
+            {
+                return await _hybridService.GetCheckoutOptionsAsync(userId, planId, childStudentId, subjectIds, weekStart, ct);
+            }
+            throw new InvalidOperationException("Hybrid enrollment service is not available.");
+        }
+
+        public async Task<HybridVerifyResult> VerifyHybridCheckoutAsync(int userId, string sessionId, CancellationToken ct = default)
+        {
+            if (_hybridService != null)
+            {
+                return await _hybridService.VerifyHybridCheckoutAsync(userId, sessionId, ct);
+            }
+            throw new InvalidOperationException("Hybrid enrollment service is not available.");
+        }
+
+        public async Task<PagedResult<HybridEnrollmentAdminDto>> GetHybridEnrollmentsAsync(int? gradeId, int? academicYear, HybridEnrollmentState? status, int page, int pageSize, CancellationToken ct = default)
+        {
+            if (_hybridService != null)
+            {
+                return await _hybridService.GetHybridEnrollmentsAsync(gradeId, academicYear, status, page, pageSize, ct);
+            }
+            throw new InvalidOperationException("Hybrid enrollment service is not available.");
+        }
+
+        public async Task<HybridEnrollmentAdminDto> ResolveAdminReviewAsync(int adminUserId, ResolveHybridEnrollmentRequest request, CancellationToken ct = default)
+        {
+            if (_hybridService != null)
+            {
+                return await _hybridService.ResolveAdminReviewAsync(adminUserId, request, ct);
+            }
+            throw new InvalidOperationException("Hybrid enrollment service is not available.");
         }
 
         private static SubscriptionDto MapToDto(Subscription s) => new(

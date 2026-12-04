@@ -1,0 +1,153 @@
+Domain,TaskID,ReqID,TestID,TestLayer,Status,TargetFile
+Assessment,EXM-01A,REQ_EXM01A_{01|03|05|07|18|34|35|36},EXMA-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/FEATURE-SPEC-v1.0.md
+Assessment,EXM-01A,REQ_EXM01A_{04|06|08|14|26|31|34|35|37|38|39|40},EXMA-EVIDENCE,Scope and release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/DELIVERY-CHECKLIST-v1.0.md
+Assessment,EXM-01A,REQ_EXM01A_{02|09|10|11|13|16|17|20|21|29|37},T_EXM_01,Lifecycle HTTP and service,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{10|12|13|16|20|30}|REQ_EXM01B_20,T_EXM_02,Lifecycle HTTP and service,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{02|09|15|19|22|28},T_EXM_03,Lifecycle UTC,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{11|12|25|32},T_EXM_04,Real SQL concurrency,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{12|15|17|22|25|33},T_EXM_05,Lifecycle CAS,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{15|16|22},T_EXM_06,Lifecycle and connected recovery,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{22|27},T_EXM_07,Lifecycle and Angular recovery,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{09|11|16},T_EXM_08,Lifecycle CAS and client conflict,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{16|28}|REQ_EXM01B_28,T_EXM_09,Lifecycle clock and browser timer,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{16|27},T_EXM_10,Lifecycle replay,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_27,T_EXM_11,Lifecycle convergence,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_27,T_EXM_12,Real SQL ordering,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{02|08|14|18|19|26|27|32|39}|REQ_EXM01B_26,T_EXM_SQL_01,Real SQL and migration,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{12|25|27|32},T_EXM_SQL_02,Real SQL CAS,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{27|28|29|37}|REQ_EXM01B_27,T_EXM_SQL_03,Real SQL lifecycle race,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs
+Assessment,EXM-01A,REQ_EXM01A_{10|17|18|19|22|30},T_EXM_A_CONTRACT_01,Lifecycle contract,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01B_{01|03|05|07|18|34|35|36},EXMB-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/FEATURE-SPEC-v1.0.md
+Assessment,EXM-01B,REQ_EXM01B_{04|06|08|14|18|26|31|34|35|37|38|39|40},EXMB-EVIDENCE,Scope and release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/DELIVERY-CHECKLIST-v1.0.md
+Assessment,EXM-01B,REQ_EXM01B_{02|09|10|12|17|19|25},T_EXM_13,Lifecycle grading,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01B_{11|12|13|16|19|20|25},T_EXM_14,Lifecycle manual review,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01A_{30|31|37}|REQ_EXM01B_{09|12|17|22|30|37},T_EXM_15,Lifecycle HTTP confidentiality,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01B_{02|22|28|29|30|37},T_EXM_16,Lifecycle release equality,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01A_21|REQ_EXM01B_{10|11|13|16|17|20|21|22|28|29|33},T_EXM_17,Lifecycle parent HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01A_{21|33}|REQ_EXM01B_{21|33},T_EXM_18,Lifecycle entitlement,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleTests.cs
+Assessment,EXM-01B,REQ_EXM01B_{14|16|25|27|29|32|36|37},T_EXM_SQL_04,Real SQL projection,PLANNED / NOT EXECUTED,Masarak.Tests.ExamLifecycle/ExamLifecycleSqlTests.cs
+Assessment,EXM-01B,REQ_EXM01A_{15|23|24}|REQ_EXM01B_{02|10|12|15|23|24},E2E_EXM_01,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/exam-lifecycle/exam-lifecycle.spec.ts
+Assessment,EXM-01B,REQ_EXM01A_{24|33}|REQ_EXM01B_{09|15|24},E2E_EXM_02,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/exam-lifecycle/exam-lifecycle.spec.ts
+Assessment,EXM-01B,REQ_EXM01A_23|REQ_EXM01B_{12|16|23|28},E2E_EXM_03,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/exam-lifecycle/exam-lifecycle.spec.ts
+Assessment,EXM-01B,REQ_EXM01B_{10|13|15|17|23|24|30|33|39},E2E_EXM_04,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/exam-lifecycle/exam-lifecycle.spec.ts
+Assessment,EXM-01B,REQ_EXM01B_{11|16|27|31|32},T_EXM_B_UI_01,Angular Vitest,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/src/app/features/student/services/exam-attempt.store.spec.ts
+Student,STU-01,REQ_STU01_{01|03|05|07|34|35|36},STU-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/FEATURE-SPEC-v1.0.md
+Student,STU-01,REQ_STU01_{04|06|08|14|18|26|31|33|34|35|37|38|39|40},STU-EVIDENCE,Scope and release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/DELIVERY-CHECKLIST-v1.0.md
+Student,STU-01,REQ_STU01_{02|09|11|12|13|15|17|21},T_STU_01,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts
+Student,STU-01,REQ_STU01_{12|15|17|21|29},T_STU_02,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts
+Student,STU-01,REQ_STU01_{09|11|12|15|17|19|21|28|29|32},T_STU_03,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts
+Student,STU-01,REQ_STU01_{02|09|10|11|12|13|16|17|19|20|22|23|25|27|30|31|32|36},T_STU_04,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts
+Student,STU-01,REQ_STU01_{11|16|17|23|24|27},T_STU_05,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/stu-01-persubject-dashboard.spec.ts
+Student,STU-01,REQ_STU01_{10|13|14|16|22|25|27|29|30|32|33|37},T_STU_UNIT_01,Angular Vitest,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/src/app/features/student/services/student.service.spec.ts
+Platform,PLAT-01,REQ_PLAT01_{01|03|05|07|14|17|18|34|35|36},C-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/FEATURE-SPEC-v1.0.md
+Platform,PLAT-01,REQ_PLAT01_{04|06|26|34|38|39|40},C-EVIDENCE,Release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/DELIVERY-CHECKLIST-v1.0.md
+Platform,PLAT-01,REQ_PLAT01_{02|07|08|10|14|17|18|21|25|26|27|33|35|37},T_PLAT_BASE_01,Static and build,PLANNED / NOT EXECUTED,Masarak.slnx
+Platform,PLAT-01,REQ_PLAT01_{02|09|11|12|13|15|16|19|22|33|37},T_AUTH_REG_01,Real HTTP JWT,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs
+Platform,PLAT-01,REQ_PLAT01_{09|12|13|16|19|22|36},T_AUTH_DEV_01,Real HTTP JWT,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs
+Platform,PLAT-01,REQ_PLAT01_{11|12|13},T_AUTH_RATE_01,Real HTTP JWT,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs
+Platform,PLAT-01,REQ_PLAT01_{09|11|12|15|16|19|21|22|31|33},T_ERR_SEC_01,HTTP with recording doubles,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs
+Platform,PLAT-01,REQ_PLAT01_{02|09|12|13|15|16|19|20|25|26|27|28|29|31|32|33|36|37|39},T_UPL_SEC_01,HTTP and storage fixtures,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/PlatformBoundaryTests.cs
+Platform,PLAT-01,REQ_PLAT01_{10|28},T_SEC_JWT_01..05,xUnit unit candidate rerun,PLANNED / NOT EXECUTED,Masarak.Tests/UnitTests/Security/JwtValidationTests.cs
+Platform,PLAT-01,REQ_PLAT01_10,T_SEC_ADM_{01|02|03|05|06},xUnit InMemory candidate rerun,PLANNED / NOT EXECUTED,Masarak.Tests/UnitTests/Security/DatabaseSeederSecurityTests.cs
+Platform,PLAT-01,REQ_PLAT01_{10|27},T_SEC_ADM_04,xUnit InMemory candidate rerun,PLANNED / NOT EXECUTED,Masarak.Tests/UnitTests/Security/DatabaseSeederSecurityTests.cs
+Platform,PLAT-01,REQ_PLAT01_{11|12|17|23|24},T_PLAT_NG_01,Angular Vitest,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/src/app/layouts/dashboard-layout/dashboard-layout.spec.ts
+Platform,PLAT-01,REQ_PLAT01_{15|20|23|24|29},T_PLAT_UPL_UI_01,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/integration/connected.spec.ts
+Assessment,EXM-GRD-ENTRY,REQ_EXM01B_24,EXM-GRD-ENTRY-01,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/integration/connected.spec.ts
+Assessment,EXM-GRD-ENTRY,REQ_EXM01B_24,EXM-GRD-ENTRY-02,Connected Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/integration/connected.spec.ts
+Platform,PLAT-01,REQ_PLAT01_{30|31|37},T_PLAT_SCAN_01,Static scan,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/TEST-PLAN-v1.0.md
+Enrollment,ENR-01R,REQ_ENR01R_{01|03|05|08|17|18|34|35|36},A1-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/FEATURE-SPEC-v1.0.md
+Enrollment,ENR-01R,REQ_ENR01R_{04|06|31|38|39|40},A1-EVIDENCE,Release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/DELIVERY-CHECKLIST-v1.0.md
+Enrollment,ENR-01R,REQ_ENR01R_{07|19},T_ENR_01_SQL; T_ENR_01_HTTP,Historical alias (see MASTER-TEST-CATALOG.md),PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|13|21},T_ENR_02,HTTP and controlled Stripe,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|14},T_ENR_{03|04},SQL and linked UI,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|16},T_ENR_05,SQL and linked UI,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|10|16|22|23},T_ENR_06,HTTP and linked UI,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|15|22|36|39},T_ENR_07,SQL and controlled Stripe,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|10|13|15|25|27|30},T_ENR_08,HTTP and SQL,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|19|21|25|27|33},T_ENR_09,Real SQL,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|21},T_ENR_10,SQL and ENR-02 runtime,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|10|13|24|25},T_ENR_11,SQL and linked UI,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|08|14|26|33},T_ENR_12,SQL and adapter,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{02|07|09|11|19|28|37},T_ENR_REM_01,SQL and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|19|28},T_ENR_REM_02,SQL and worker,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{02|07|09|22|29},T_ENR_REM_03,SQL and adapter,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|29|37},T_ENR_REM_04,Adapter controlled HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|22|37},T_ENR_REM_05,SQL and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{07|16|29|30},T_ENR_REM_06,HTTP and controlled Stripe,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{02|07|09|13|20|30},T_ENR_REM_07,MVC JWT and SQL,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{12|32},PERF-ACC-A1,Real SQL and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{12|32|37},PERF-ACC-A2,Real SQL and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,ENR-01R,REQ_ENR01R_{11|17|22|27|32|36},PERF-ACC-A3,SQL and unit,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Live,ENR-02,REQ_ENR02_{01|03|05|07|08|17|18|34|35|36},A2-DOC,Document,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/FEATURE-SPEC-v1.0.md
+Live,ENR-02,REQ_ENR02_{04|06|31|34|38|39|40},A2-EVIDENCE,Release evidence,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/DELIVERY-CHECKLIST-v1.0.md
+Live,ENR-02,REQ_ENR02_{02|07|09|10|11|12|13|14|15|17|19|20|21|25|28|29|30|33|37|39},T_ENR_REM_08,SQL hub and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Live,ENR-02,REQ_ENR02_{08|13|14|22|25|26|33},T_ENR_REM_09,Real SQL and HTTP,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Live,ENR-02,REQ_ENR02_{02|11|16|27|36|37}|REQ_PLAT01_{04|21|34|37},T_SEC_ROOM_10,Barrier-controlled hub,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs
+Live,ENR-02,REQ_ENR02_{02|11|20|27|29|37}|REQ_PLAT01_{04|21|34|37},T_SEC_ROOM_11,Barrier-controlled hub,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs
+Live,ENR-02,REQ_ENR02_{02|11|27|29|33|37}|REQ_PLAT01_{04|21|34|37},T_SEC_ROOM_12,Barrier-controlled hub,PLANNED / NOT EXECUTED,Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs
+Live,ENR-02,REQ_ENR02_{10|29|30|32},T_ENR_CACHE_01,Unit and SQL,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Live,ENR-02,REQ_ENR02_{10|19|21|32},T_ENR_ROSTER_01,SQL and worker,PLANNED / NOT EXECUTED,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Live,ENR-02,REQ_ENR02_{15|33},UI_ENR_PARENT,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Live,ENR-02,REQ_ENR02_{15|16|22|28|36},UI_ENR_SCHEDULE,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Live,ENR-02,REQ_ENR02_{15|16|22|23|30|36|37}|REQ_ENR01R_23,UI_ENR_RETURN,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Live,ENR-02,REQ_ENR02_{15|16|22|23|30|36|37}|REQ_ENR01R_23,UI_ENR_RETURN,Angular Vitest,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.spec.ts
+Live,ENR-02,REQ_ENR02_{13|16|17|22|25|37},UI_ENR_ADMIN,Mocked Playwright,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Live,ENR-02,REQ_ENR02_{07|12|24}|REQ_ENR01R_24,UI_ENR_RTL,Mocked Playwright and axe,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Integration,INT-GATE-01,REQ_PLAT01_{12|37},INT-01,Connected real API SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,INT-GATE-01,REQ_ENR01R_{19|22|27},INT-02,Connected real API SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,INT-GATE-01,REQ_STU01_{20|21|30|37|39},INT-03,Connected real API SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,INT-GATE-01,REQ_EXM01A_{12|27}|REQ_EXM01B_{29|30},INT-04,Connected real API SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,INT-GATE-01,REQ_ENR02_{19|20|27},INT-05,Connected real SignalR SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,INT-GATE-01,REQ_ENR02_{16|17|24},INT-06,Connected real API SQL and Chromium,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md
+Integration,COLLAB-01,,COLLAB-{ENR|SEC|EXM|WEB|REL},Candidate gates,PLANNED / NOT EXECUTED,docs/improvement/COLLAB-01/v1.0/08_TESTING_AND_ACCEPTANCE_GATES.md
+Assessment,Existing publish,,Grade_MCQ_CorrectAnswer_ReturnsFullMarks|Grade_MCQ_IncorrectAnswer_ReturnsZero|Grade_TrueFalse_ReturnsExpectedMarks|Grade_FillInBlank_ReturnsExpectedMarks|Grade_SubjectiveQuestion_ReturnsZero,xUnit unit,EXISTING / HISTORICAL RESULTS,Masarak.Tests/Domain/AutoGradingServiceTests.cs
+Assessment,Existing publish,,FullExamLifecycle_AutoGraded_PublishesEventAndReturnsCorrectScore,xUnit InMemory,EXISTING / HISTORICAL RESULTS,Masarak.Tests/Integration/ExamLifecycleIntegrationTests.cs
+Assessment,Existing publish,,Phase3_TeacherExamFlow_UsesExactDTOs_AndReturnsExpectedResults,Serialization stub,EXISTING / NON-HTTP STUB,Masarak.Tests/Integration/Phase3ApiIntegrationTests.cs
+Platform,Existing publish,,Test1,Placeholder,EXISTING / PLACEHOLDER,Masarak.Tests/UnitTest1.cs
+Platform,Existing publish,,T_SEC_JWT_01..05,xUnit unit,EXISTING / HISTORICAL RESULTS,Masarak.Tests/UnitTests/Security/JwtValidationTests.cs
+Platform,Existing publish,,T_SEC_ADM_01..06,xUnit InMemory,EXISTING / HISTORICAL RESULTS,Masarak.Tests/UnitTests/Security/DatabaseSeederSecurityTests.cs
+Live,Existing publish,,T_SEC_HUB_01..15|T_SEC_SRV_01..05|T_SEC_API_01..04|T_SEC_EXP_01|T_SEC_AUTH_01..03|T_SEC_CONC_01..02|T_SEC_SUB_01..07|T_SEC_LOCK_01..03|T_SEC_ROOM_01..09,In-process hub and service,EXISTING / HISTORICAL RESULTS,Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs
+Live,Existing publish,,T_SEC_WB_01..09,In-process hub and service,EXISTING / SOURCE VERIFIED,Masarak.Tests/IntegrationTests/Security/LiveSessionAuthorizationTests.cs
+Enrollment,Existing HybridEnrollment,,T_ENR_01..13,InMemory with doubles,EXISTING / HISTORICAL RESULTS,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,Existing HybridEnrollment,,T_ENR_SQL_01..10,Real SQL with provider doubles,EXISTING / HISTORICAL RESULTS,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Enrollment,Existing HybridEnrollment,,T_ENR_SEC_01..03,InMemory security fixtures,EXISTING / HISTORICAL RESULTS,Masarak.Tests.HybridEnrollment/HybridEnrollmentTests.cs
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/app.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/layouts/dashboard-layout/dashboard-layout.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/admin-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/auth-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/guest-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/parent-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/student-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/guards/teacher-guard-guard.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/services/auth-api-service.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/services/auth-state-service.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/services/signalr.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/core/services/subscription-api-service.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/admin/adminComponent/admin.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/admin/components/user-management/user-management.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/auth/change-password-component/change-password-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/auth/forgot-password-component/forgot-password-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/auth/login/login.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/auth/reset-password-component/reset-password-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/auth/signup/signup.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/landing.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/components/features-list/features-list.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/components/hero/hero.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/components/landing-footer/landing-footer.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/components/navbar/navbar.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/landing/components/pricing/pricing.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/signalR/Component/chat/chat.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/signalR/services/chat-api-service.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-cancel-component/checkout-cancel-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/subscription/components/checkout-success-component/checkout-success-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/subscription/components/my-subscription-component/my-subscription-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/subscription/components/plans-component/plans-component.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/teacher/components/teacher-courses/teacher-courses.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/teacher/components/teacher-students/teacher-students.spec.ts
+Angular,Existing frontend,,SPEC_CASES,Angular Vitest,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/src/app/features/teacher/teacherComponent/teacher.spec.ts
+Browser,Existing frontend,,TC-E2E-AUTH-LOGIN-{UPPER_ROLE}|TC-E2E-AUTH-LOGOUT-{UPPER_ROLE}|TC-E2E-AUTH-ERR-01..03|TC-E2E-AUTH-LOGOUT-ERR-01|TC-E2E-AUTH-VAL-01..03|TC-E2E-AUTH-PERSIST-01..02|TC-E2E-AUTH-PERF-01..02|TC-E2E-AUTH-NAV-01..03|TC-E2E-AUTH-RACE-01|TC-E2E-AUTH-ISOLATION-01|TC-E2E-AUTH-HISTORY-01|TC-E2E-AUTH-HISTORY-02-{role},Mocked Playwright,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/tests/e2e/specs/auth.spec.ts
+Browser,Existing frontend,,TC-E2E-ROLE-{UPPER_ROLE}-01|TC-E2E-GUARD-ANON-02|TC-E2E-GUARD-ANON-01-{lower_role}|TC-E2E-GUARD-GUEST-01-{role}|TC-E2E-GUARD-CROSS-01-{lower_source}-{lower_target}|TC-E2E-GUARD-HISTORY-01-{lower_role}|TC-E2E-GUARD-HISTORY-02-{lower_role}|TC-E2E-GUARD-HISTORY-03-{lower_source}-{lower_target},Mocked Playwright,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/tests/e2e/specs/role-access.spec.ts
+Browser,STU-01,REQ_STU01_{24|33|38},TC-E2E-ROLE-{UPPER_ROLE}-01|TC-E2E-GUARD-ANON-02|TC-E2E-GUARD-ANON-01-{lower_role}|TC-E2E-GUARD-GUEST-01-{role}|TC-E2E-GUARD-CROSS-01-{lower_source}-{lower_target}|TC-E2E-GUARD-HISTORY-01-{lower_role}|TC-E2E-GUARD-HISTORY-02-{lower_role}|TC-E2E-GUARD-HISTORY-03-{lower_source}-{lower_target},Mocked Playwright regression,PLANNED / NOT EXECUTED,MasarkFront/MasarkFront-main/tests/e2e/specs/role-access.spec.ts
+Browser,Existing frontend,,TC-ENR-01-01..06,Mocked Playwright,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/tests/e2e/specs/enr-01.spec.ts
+Browser,Existing frontend,,Visual Baseline: Login Page|Visual Baseline: Admin Dashboard|Visual Baseline: Teacher Dashboard|Visual Baseline: Student Dashboard|Visual Baseline: Parent Dashboard,Mocked Playwright visual,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/tests/e2e/specs/visual-baseline.spec.ts
+Browser,Existing frontend,,Chromium launches successfully,Browser smoke,EXISTING / SOURCE VERIFIED,MasarkFront/MasarkFront-main/e2e/browser.smoke.spec.ts

@@ -1,0 +1,75 @@
+﻿{
+    "TaskId":  "COLLAB-01",
+    "TaskTitle":  "Masarak Two-Founder Collaboration \u0026 GitHub Publication Plan Review",
+    "Approved":  false,
+    "ApprovedAt":  null,
+    "AllowedAdditions":  [
+
+                         ],
+    "AllowedDeletions":  [
+
+                         ],
+    "GateCommands":  [
+
+                     ],
+    "RepairsAttempted":  0,
+    "MaxRepairs":  3,
+    "Failures":  [
+
+                 ],
+    "CreatedAt":  "2026-12-04T14:10:45.0558162+02:00",
+    "UpdatedAt":  "2026-12-04T14:20:39.2675872+02:00",
+    "BriefPath":  "docs/improvement/COLLAB-01/v1.0/10_GITHUB_PUBLICATION_PLAN.md",
+    "TestPlanPath":  "docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md",
+    "LastResult":  {
+                       "TestOutput":  "INDEPENDENT FINAL REVIEW SCOPE (COLLAB-01 SECTION 23 — RE-VERIFICATION AFTER FIX1, FIX2 \u0026 FIX3):\n1. Note: Pre-existing git diff in Masarak working tree is strictly preserved ENR-01 dirty code (do NOT treat pre-existing ENR-01 edits as COLLAB-01 defects; COLLAB-01 was read-only on source/tests/migrations).\n2. Deterministic parity \u0026 write-boundary gates verified AFTER COLLAB-01-FIX3 extraction:\n   - Sealed SHA-256 baseline before FIX3: scratch/collab01-preflight/manifest-before-fix3.sha256 (90 package entries)\n   - Sealed SHA-256 baseline after FIX3: scratch/collab01-preflight/manifest-after-fix3.sha256 (90 entries, mirrored in docs/improvement/COLLAB-01/v1.0/integration/PACKAGE-SHA256-MANIFEST.sha256)\n   - FIX3 exact delta: FIX3_SHA_CHANGED_COUNT=20 (exact 20 approved FIX3 files modified; 0 unexpected package additions/removals/edits; tracked git diff unchanged from preflight).\n   - Gate Commands parser check (exact codex-orchestrate.ps1 regex) across all 6 IMPLEMENTATION-PLAN-v1.0.md:\n     ENR-01R cmds=5 multiline=0 fence=False; ENR-02 cmds=9 multiline=0 fence=False; EXM-01A cmds=6 multiline=0 fence=False; EXM-01B cmds=8 multiline=0 fence=False; STU-01 cmds=5 multiline=0 fence=False; PLAT-01 cmds=11 multiline=0 fence=False.\n   - Bidirectional FILE-OWNERSHIP.csv \u003c-\u003e shared-file-leases.csv parity: BIDIRECTIONAL_LEASE_MISMATCHES=0 (43 lease rows including C-011-PLAT-ANALYTICS).\n   - Generated doc relative markdown links: BROKEN_LINKS_GENERATED=0 (specialist-reports/*.md retained verbatim read-only).\n   - All 6 FEATURE-SPEC-v1.0.md files have 40 unique REQ_* IDs matching REQUIREMENT-TEST-TRACEABILITY.csv (diff=0).\n   - task-tracker.csv has 11 tasks x 15 columns with CRLF endings, STU-01 -\u003e Eng. Ahmed Mehran, EXM-GRD-ENTRY -\u003e BLOCKED/OPEN, DISC-ANALYTICS-SUB-01 -\u003e PLAT-01 and EXM-01A.\n   - T_PLAT_UPL_UI_01 sequencing clarified cleanly across PLAT-01/TEST-PLAN-v1.0.md \u0026 INTEGRATION-TEST-PLAN.md (no circular dependency).\n   - EXM-P0-1..6 crosswalk aligned (EXM-P0-6 -\u003e T_EXM_SQL_01, EXM-P0-1 -\u003e T_UPL_SEC_01_LOCAL + T_EXM_A_CONTRACT_01, EXM-GRD-ENTRY-01 \u0026 EXM-GRD-ENTRY-02 split).\n3. Audit ALL 20 Section 23 criteria across docs/improvement/COLLAB-01/v1.0/:\n   (1) Preservation of Ahmed\u0027s original plans (00_Master_Roadmap.md, IntegrationMap.md, Phaseprogress.md, Phase1..6) \u0026 explicit deviation records\n   (2) Actual source accuracy \u0026 SHAs across Masarak@9133194 + masarak-publish@c5a4ad2 + origin/main@afa2991\n   (3) Complete 40-field executable feature specifications in developer-a/ (ENR-01R, ENR-02), developer-b/ (EXM-01A, EXM-01B, STU-01), features/ (PLAT-01)\n   (4) Exact implementation file scopes \u0026 non-overlapping allowlists\n   (5) Correct dependency ordering (PLAT-01 -\u003e ENR-01R -\u003e ENR-02 -\u003e EXM-01A -\u003e EXM-01B -\u003e STU-01 -\u003e INT-GATE-01)\n   (6) Requirement-to-test traceability CSVs \u0026 TRACEABILITY-SUMMARY.csv\n   (7) Deterministic test definitions (18 lifecycle + 4 SQL + 4 E2E in EXM, T_ENR_REM_01..09, T_SEC_ROOM_10..12, INT-01..06, T_STU_01..05)\n   (8) Meaningful negative cases \u0026 anti-weakening gates\n   (9) Real SQL Server verification (MasarakENR01_, MasarakExm01_, MasarakPlat01_, MasarakInt01_)\n   (10) Connected browser acceptance vs mocked baseline distinction\n   (11) Zero fabricated or falsely marked PASS test results (all new tests PLANNED / NOT EXECUTED)\n   (12) No conflicting file ownership / resolved STU-01 ownership across all trackers \u0026 plans\n   (13) Safe shared-contract governance \u0026 task-specific lease IDs\n   (14) Safe migration sequencing (AddProfileFields -\u003e AddHybridEnrollment -\u003e AddExamAnswerRevision)\n   (15) Correct integration scenarios (INT-01..06)\n   (16) No unapproved business assumptions (EXM-D1..D6, Publication Option A vs B, TimeProvider, BRAND-01 held open for founder approval)\n   (17) Clear BRAND-01 frozen boundaries (tailwind.config.js, styles.css, index.html, BrandLogoComponent, angular.json)\n   (18) Safe GitHub publication proposal (Option B recommended, remote Agora ref exposure handled, scan-secrets CLI fixed)\n   (19) Complete self-contained developer handoff (Ahmed needs zero prior chat history)\n   (20) Accurate remaining release blockers (ENR-R1..R4, SEC-01-WB, EXM-P0-1..6, EXM-FILE, PLAT-AUTH/DEV/CONTENT/ANALYTICS, BRAND-01)\n3. Inspect cross-review reports in docs/improvement/COLLAB-01/v1.0/reviews/cross-review-*.md and verify COLLAB-01-RECON resolved all Critical \u0026 High findings across the updated docs.\n4. Render exact single-line Verdict: READY or Verdict: CHANGES_REQUESTED, structured findings by severity and file path, and final recommendation to founders."
+                   },
+    "PlanPath":  "docs/improvement/COLLAB-01/v1.0/00_README_START_HERE.md",
+    "AllowedFiles":  [
+                         "docs/improvement/COLLAB-01/v1.0/00_README_START_HERE.md",
+                         "docs/improvement/COLLAB-01/v1.0/03_DEVELOPER_A_PLAN.md",
+                         "docs/improvement/COLLAB-01/v1.0/04_AHMED_MEHRAN_PLAN.md",
+                         "docs/improvement/COLLAB-01/v1.0/05_MODULE_OWNERSHIP_MATRIX.md",
+                         "docs/improvement/COLLAB-01/v1.0/06_GIT_AND_COLLABORATION_WORKFLOW.md",
+                         "docs/improvement/COLLAB-01/v1.0/07_SHARED_CONTRACTS_AND_DEPENDENCIES.md",
+                         "docs/improvement/COLLAB-01/v1.0/08_TESTING_AND_ACCEPTANCE_GATES.md",
+                         "docs/improvement/COLLAB-01/v1.0/10_GITHUB_PUBLICATION_PLAN.md",
+                         "docs/improvement/COLLAB-01/v1.0/11_TASK_TRACKER.md",
+                         "docs/improvement/COLLAB-01/v1.0/12_DECISIONS_AND_RELEASE_BLOCKERS.md",
+                         "docs/improvement/COLLAB-01/v1.0/13_SOURCE_REGISTER.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-01R-PAYMENT-SEATS/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-a/ENR-02-LIVE-PERSUBJECT/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01A-SECURITY-TIMING-CONCURRENCY/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/EXM-01B-GRADING-RELEASE-UI/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/developer-b/STU-01-PERSUBJECT-DASHBOARD/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/features/FEATURE-CATALOG.md",
+                         "docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/FEATURE-SPEC-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/FILE-OWNERSHIP.csv",
+                         "docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/IMPLEMENTATION-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/features/PLAT-01-SECURITY-RECONCILIATION/TEST-PLAN-v1.0.md",
+                         "docs/improvement/COLLAB-01/v1.0/integration/INTEGRATION-TEST-PLAN.md",
+                         "docs/improvement/COLLAB-01/v1.0/integration/PACKAGE-SHA256-MANIFEST.sha256",
+                         "docs/improvement/COLLAB-01/v1.0/integration/shared-file-leases.csv",
+                         "docs/improvement/COLLAB-01/v1.0/integration/WORKTREE-INVENTORY.md",
+                         "docs/improvement/COLLAB-01/v1.0/task-tracker.csv",
+                         "docs/improvement/COLLAB-01/v1.0/tests/MASTER-TEST-CATALOG.md"
+                     ],
+    "Phase":  "REVIEWED",
+    "Status":  "CHANGES_REQUESTED",
+    "ReviewPath":  "docs/improvement/COLLAB-01/v1.0/reviews/COLLAB-01-PLAN-REVIEW-v1.1.md"
+}
