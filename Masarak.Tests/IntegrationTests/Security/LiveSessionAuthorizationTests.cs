@@ -475,7 +475,7 @@ namespace Masarak.Tests.IntegrationTests.Security
         }
 
         [Fact]
-        public async Task T_SEC_API_02_GetAgoraToken_UnenrolledStudent_PropagatesUnauthorizedAccessException()
+        public async Task T_SEC_API_02_GetAgoraToken_UnenrolledStudent_ReturnsForbidden403()
         {
             using var db = CreateInMemoryDb(out var sessionId, out _, out _, out _, out var unenrolledStudentId);
             var sessionRepo = new SessionRepository(db);
@@ -498,10 +498,13 @@ namespace Masarak.Tests.IntegrationTests.Security
                 }
             };
 
-            var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                controller.GetAgoraToken(sessionId, CancellationToken.None));
+            var result = await controller.GetAgoraToken(sessionId, CancellationToken.None);
 
-            Assert.Contains("Forbidden: Student is not enrolled", ex.Message);
+            var objectResult = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, objectResult.StatusCode);
+            mockAgora.Verify(
+                a => a.GenerateRtcToken(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()),
+                Times.Never);
         }
 
         [Fact]

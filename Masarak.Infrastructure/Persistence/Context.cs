@@ -570,6 +570,7 @@ namespace Masarak.Infrastructure.Persistence
                 e.Property(x => x.GradingStatus).HasConversion<string>().HasMaxLength(30).HasDefaultValue(AnswerGradingStatus.PendingReview);
                 e.Property(x => x.MarksAwarded).HasColumnType("decimal(5,2)");
                 e.Property(x => x.TeacherFeedback).HasColumnType("nvarchar(max)");
+                e.Property(x => x.Revision).HasDefaultValue(0L);
                 
                 e.HasIndex(x => new { x.StudentExamId, x.QuestionId })
                  .IsUnique().HasDatabaseName("UX_student_answers_Exam_Question");

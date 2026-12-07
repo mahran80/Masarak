@@ -1,9 +1,11 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError } from 'rxjs/operators';
 import { throwError } from 'rxjs';
 import { Router } from '@angular/router';
 import { ToastService } from '../services/toast.service';
+
+export const SUPPRESS_PLACEMENT_ERROR_UI = new HttpContextToken<boolean>(() => false);
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toastService = inject(ToastService);
@@ -11,6 +13,21 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
+      const isRecognizedPlacement404 =
+        error.status === 404 &&
+        error.error?.message === 'Not enrolled in any class for this academic year.';
+      const isRecognizedSubscription402 =
+        error.status === 402 &&
+        error.error?.code === 'SUBSCRIPTION_REQUIRED';
+
+      const suppressPlacementUi =
+        req.context.get(SUPPRESS_PLACEMENT_ERROR_UI) &&
+        (isRecognizedPlacement404 || isRecognizedSubscription402);
+
+      if (suppressPlacementUi) {
+        return throwError(() => error);
+      }
+
       let errorMsg = 'حدث خطأ غير معروف';
       if (error.error instanceof ErrorEvent) {
         errorMsg = `خطأ: ${error.error.message}`;

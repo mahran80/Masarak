@@ -40,8 +40,32 @@ export class StudentDashboardPageComponent implements OnInit {
   readonly errorMessage = signal<string | null>(null);
   readonly actionMessage = signal<string | null>(null);
 
-  readonly recentCourses = computed(() => this.data()?.courses.slice(0, 4) ?? []);
-  readonly upcomingSchedule = computed(() => this.data()?.schedule.slice(0, 3) ?? []);
+  readonly recentCourses = computed(() => {
+    const courses = this.data()?.courses ?? [];
+    return this.data()?.planType === 'PerSubject' ? courses : courses.slice(0, 4);
+  });
+  readonly upcomingSchedule = computed(() => {
+    const schedule = this.data()?.schedule ?? [];
+    const now = Date.now();
+
+    return schedule
+      .filter((session) => {
+        if (session.status === 'Live') {
+          return true;
+        }
+        const timestamp = Date.parse(session.sessionDate);
+        if (Number.isNaN(timestamp)) {
+          return false;
+        }
+        return (session.status === 'Scheduled' || !session.status) && timestamp >= now;
+      })
+      .sort((a, b) => {
+        const aTime = Date.parse(a.sessionDate);
+        const bTime = Date.parse(b.sessionDate);
+        return (Number.isNaN(aTime) ? 0 : aTime) - (Number.isNaN(bTime) ? 0 : bTime);
+      })
+      .slice(0, 3);
+  });
 
   ngOnInit(): void {
     this.loadDashboard();

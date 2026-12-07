@@ -1213,6 +1213,11 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuestionId")
                         .HasColumnType("int");
 
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<string>("SelectedOptionId")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -2613,6 +2618,7 @@ namespace Masarak.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<byte[]>("Version")
+                        .IsRequired()
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");

@@ -152,15 +152,39 @@
         @if (examResult(); as result) {
           <article class="rounded-lg border border-emerald-200 bg-white p-5 text-right shadow-sm flex flex-col items-center">
             <p class="text-sm font-semibold text-emerald-700 mb-4 self-start">نتيجة الاختبار</p>
-            
-            <app-score-badge [score]="result.score" [maxScore]="result.maxScore"></app-score-badge>
-            
-            <h3 class="mt-4 text-3xl font-bold text-slate-950" dir="ltr">{{ result.percentage | number:'1.0-0' }}%</h3>
-            
-            @if (result.gradeLetter) {
-              <span class="mt-4 inline-flex rounded-full bg-sky-50 px-3 py-1 text-sm font-bold text-sky-700 ring-1 ring-sky-200">
-                التقدير: {{ result.gradeLetter }}
-              </span>
+            @if (result.isReleased && result.score !== null) {
+              <app-score-badge [score]="result.score" [maxScore]="result.maxScore"></app-score-badge>
+
+              @if (result.percentage !== null) {
+                <h3 class="mt-4 text-3xl font-bold text-slate-950" dir="ltr">{{ result.percentage | number:'1.0-0' }}%</h3>
+              }
+
+              @if (result.gradeLetter) {
+                <span class="mt-4 inline-flex rounded-full bg-sky-50 px-3 py-1 text-sm font-bold text-sky-700 ring-1 ring-sky-200">
+                  التقدير: {{ result.gradeLetter }}
+                </span>
+              }
+            } @else {
+              <div class="w-full space-y-3 text-right">
+                @if (result.status) {
+                  <span class="inline-flex rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                    {{ result.status }}
+                  </span>
+                }
+                <p class="text-sm text-slate-600">النتيجة غير معلنة بعد.</p>
+                @if (result.submittedAt) {
+                  <div class="rounded-lg bg-slate-50 p-3 text-xs">
+                    <p class="font-semibold text-slate-500">وقت التسليم</p>
+                    <p class="mt-1 font-medium text-slate-900">{{ result.submittedAt | date:'medium' }}</p>
+                  </div>
+                }
+                @if (result.releaseAt) {
+                  <div class="rounded-lg bg-slate-50 p-3 text-xs">
+                    <p class="font-semibold text-slate-500">موعد إعلان النتيجة</p>
+                    <p class="mt-1 font-medium text-slate-900">{{ result.releaseAt | date:'medium' }}</p>
+                  </div>
+                }
+              </div>
             }
             @if (result.hasPendingManualGrading) {
               <p class="mt-3 text-xs text-amber-600 text-center">بعض الأسئلة المقالية بانتظار تصحيح المعلم.</p>
@@ -202,8 +226,9 @@
                 <app-exam-timer 
                   [durationSeconds]="active.secondsRemaining || (selectedExam()?.exam?.durationMinutes || 0) * 60"
                   [startTime]="active.startedAt"
+                  [expiresAt]="active.expiresAt"
                   (timeWarning)="onTimerWarning()"
-                  (timeUp)="submitActiveExam(true)">
+                  (timeUp)="onTimeUp()">
                 </app-exam-timer>
               </div>
             </div>
@@ -315,7 +340,9 @@
 
               <div class="mt-8 pt-6 border-t border-slate-200/50">
                 <div class="flex items-center justify-center gap-2 mb-5 bg-white/50 rounded-lg py-2">
-                  @if (store.isSaving()) {
+                  @if (store.isExpired()) {
+                    <span class="text-xs font-bold text-amber-700">انتهى الوقت — تم إيقاف الحفظ التلقائي</span>
+                  } @else if (store.isSaving()) {
                     <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-sky-600"></div>
                     <span class="text-xs font-bold text-sky-700">جاري الحفظ التلقائي...</span>
                   } @else if (store.lastSavedAt()) {
@@ -328,10 +355,41 @@
                   }
                 </div>
 
+                @if (store.conflictsList().length > 0) {
+                  <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-right">
+                    <p class="text-xs font-bold text-amber-900 mb-2">
+                      يوجد تعارض في {{ store.conflictsList().length }} سؤال مع نسخة الخادم:
+                    </p>
+                    <div class="space-y-2">
+                      @for (conflict of store.conflictsList(); track conflict.questionId) {
+                        <div class="flex items-center justify-between gap-2 rounded-lg bg-white/80 p-2 text-xs">
+                          <span class="font-bold text-slate-700">سؤال #{{ conflict.questionId }}</span>
+                          <div class="flex gap-1.5">
+                            <button
+                              type="button"
+                              class="rounded bg-sky-600 px-2 py-1 font-bold text-white hover:bg-sky-700"
+                              (click)="store.resolveConflict(conflict.questionId, 'local')"
+                            >
+                              إبقاء إجابتي
+                            </button>
+                            <button
+                              type="button"
+                              class="rounded border border-slate-300 bg-white px-2 py-1 font-bold text-slate-700 hover:bg-slate-50"
+                              (click)="store.resolveConflict(conflict.questionId, 'server')"
+                            >
+                              اعتماد الخادم
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+
                 <button
                   type="button"
                   class="group relative w-full inline-flex min-h-[3.5rem] items-center justify-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 text-sm font-black text-white overflow-hidden transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-emerald-500/30 disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100"
-                  [disabled]="isSubmitting()"
+                  [disabled]="isSubmitting() || store.isSaving() || store.isExpired()"
                   (click)="submitActiveExam()"
                 >
                   <div class="absolute inset-0 bg-white/20 translate-y-full transition-transform group-hover:translate-y-0 duration-300"></div>
@@ -414,7 +472,8 @@
         </button>
         <button
           type="button"
-          class="flex-1 min-h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-sm font-black text-white shadow-lg shadow-emerald-500/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
+          class="flex-1 min-h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-sm font-black text-white shadow-lg shadow-emerald-500/30 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+          [disabled]="isSubmitting() || store.isSaving()"
           (click)="confirmSubmit()"
         >
           تأكيد التسليم

@@ -86,8 +86,15 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(typeof(ExamDto), 201)]
         public async Task<IActionResult> CreateExam([FromBody] CreateExamRequest request, CancellationToken ct)
         {
-            var dto = await _assessmentService.CreateExamAsync(GetUserId(), request, ct);
-            return Created("", dto);
+            try
+            {
+                var dto = await _assessmentService.CreateExamAsync(GetUserId(), request, ct);
+                return Created("", dto);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [HttpPost("exams/{id}/publish")]
@@ -112,6 +119,14 @@ namespace Masarak.API.Controllers
             return Ok(dtos);
         }
 
+        [HttpGet("exams/{examId}")]
+        [ProducesResponseType(typeof(TeacherExamDetailDto), 200)]
+        public async Task<IActionResult> GetExamDetail(int examId, CancellationToken ct)
+        {
+            var dto = await _assessmentService.GetTeacherExamDetailAsync(GetUserId(), examId, ct);
+            return Ok(dto);
+        }
+
         // ── Questions ──────────────────────────────────────────────────────────
 
         [HttpPost("exams/{examId}/questions")]
@@ -126,7 +141,7 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(typeof(QuestionDto), 200)]
         public async Task<IActionResult> UpdateQuestion(int examId, int questionId, [FromBody] UpdateQuestionRequest request, CancellationToken ct)
         {
-            var dto = await _assessmentService.UpdateQuestionAsync(GetUserId(), questionId, request, ct);
+            var dto = await _assessmentService.UpdateQuestionAsync(GetUserId(), questionId, request, ct, examId);
             return Ok(dto);
         }
 
@@ -134,7 +149,7 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(204)]
         public async Task<IActionResult> DeleteQuestion(int examId, int questionId, CancellationToken ct)
         {
-            await _assessmentService.RemoveQuestionAsync(GetUserId(), questionId, ct);
+            await _assessmentService.RemoveQuestionAsync(GetUserId(), questionId, ct, examId);
             return NoContent();
         }
 
@@ -160,7 +175,7 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(typeof(QuestionDto), 200)]
         public async Task<IActionResult> UpdateBankQuestion(int subjectId, int questionId, [FromBody] UpdateQuestionRequest request, CancellationToken ct)
         {
-            var dto = await _assessmentService.UpdateBankQuestionAsync(GetUserId(), questionId, request, ct);
+            var dto = await _assessmentService.UpdateBankQuestionAsync(GetUserId(), questionId, request, ct, subjectId);
             return Ok(dto);
         }
 
@@ -168,7 +183,7 @@ namespace Masarak.API.Controllers
         [ProducesResponseType(204)]
         public async Task<IActionResult> DeleteBankQuestion(int subjectId, int questionId, CancellationToken ct)
         {
-            await _assessmentService.RemoveBankQuestionAsync(GetUserId(), questionId, ct);
+            await _assessmentService.RemoveBankQuestionAsync(GetUserId(), questionId, ct, subjectId);
             return NoContent();
         }
 
@@ -198,12 +213,29 @@ namespace Masarak.API.Controllers
             return Ok(dto);
         }
 
+        [HttpGet("student-exams/{studentExamId}/answers/{answerId}/attachment")]
+        [Produces("application/octet-stream")]
+        [ProducesResponseType(typeof(FileStreamResult), 200)]
+        public async Task<IActionResult> GetStudentAnswerAttachment(int studentExamId, int answerId, CancellationToken ct)
+        {
+            var attachment = await _assessmentService.GetStudentAnswerAttachmentAsync(GetUserId(), studentExamId, answerId, ct);
+            Response.Headers.CacheControl = "no-store";
+            return File(attachment.Content, "application/octet-stream", attachment.FileName);
+        }
+
         [HttpPost("grading/answers/{answerId}")]
         [ProducesResponseType(204)]
         public async Task<IActionResult> GradeStudentAnswer(int answerId, [FromBody] GradeStudentAnswerRequest request, CancellationToken ct)
         {
-            await _assessmentService.GradeStudentAnswerAsync(GetUserId(), answerId, request, ct);
-            return NoContent();
+            try
+            {
+                await _assessmentService.GradeStudentAnswerAsync(GetUserId(), answerId, request, ct);
+                return NoContent();
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
     }
 }

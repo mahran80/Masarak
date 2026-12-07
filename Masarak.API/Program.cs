@@ -144,6 +144,16 @@ if (app.Environment.IsDevelopment())
 
 app.UseMiddleware<Masarak.API.Extensions.GlobalExceptionMiddleware>();
 app.UseHttpsRedirection();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads/exam-answers", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
 app.UseStaticFiles();
 app.UseCors("AllowFrontend");
 app.UseRateLimiter();

@@ -13,8 +13,12 @@ import { environment } from '../../../environments/environment';
 describe('DashboardLayout', () => {
   let component: DashboardLayoutComponent;
   let fixture: ComponentFixture<DashboardLayoutComponent>;
+  let previousToken: string | null;
 
   beforeEach(async () => {
+    previousToken = localStorage.getItem('masarak_access_token');
+    localStorage.setItem('masarak_access_token', 'test-access-token');
+
     await TestBed.configureTestingModule({
       imports: [DashboardLayoutComponent],
       providers: [
@@ -47,6 +51,11 @@ describe('DashboardLayout', () => {
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    if (previousToken === null) {
+      localStorage.removeItem('masarak_access_token');
+    } else {
+      localStorage.setItem('masarak_access_token', previousToken);
+    }
   });
 
   it('should create', () => {

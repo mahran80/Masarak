@@ -103,6 +103,7 @@ export interface PendingGradingDashboard {
 
 export interface PendingExamSummary {
   examId: number;
+  studentExamId?: number;
   examTitle: string;
   pendingAnswersCount: number;
 }
@@ -127,6 +128,7 @@ export interface PendingAnswer {
   questionText: string;
   maxMarks: number;
   answerText?: string;
+  hasAttachment: boolean;
   fileUrl?: string;
 }
 

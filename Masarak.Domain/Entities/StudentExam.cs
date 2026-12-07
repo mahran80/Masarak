@@ -35,22 +35,31 @@ namespace Masarak.Domain.Entities
 
         // ── Factory ─────────────────────────────────────────────────────────
         public static StudentExam Begin(int examId, int studentId, int durationMinutes)
+            => Begin(examId, studentId, durationMinutes, DateTime.UtcNow, null);
+
+        public static StudentExam Begin(int examId, int studentId, int durationMinutes, DateTime startedAtUtc, DateTime? examEndTimeUtc = null)
         {
-            var now = DateTime.Now;
+            var durationDeadline = startedAtUtc.AddMinutes(durationMinutes);
+            var expiresAt = examEndTimeUtc.HasValue && examEndTimeUtc.Value < durationDeadline
+                ? examEndTimeUtc.Value
+                : durationDeadline;
+
             return new StudentExam
             {
                 ExamId    = examId,
                 StudentId = studentId,
-                StartedAt = now,
-                ExpiresAt = now.AddMinutes(durationMinutes),
+                StartedAt = startedAtUtc,
+                ExpiresAt = expiresAt,
                 Status    = StudentExamStatus.InProgress,
                 HasPendingManualGrading = false
             };
         }
 
-        public void MarkSubmitted()
+        public void MarkSubmitted() => MarkSubmitted(DateTime.UtcNow);
+
+        public void MarkSubmitted(DateTime submittedAtUtc)
         {
-            SubmittedAt = DateTime.Now;
+            SubmittedAt = submittedAtUtc;
             Status = StudentExamStatus.Submitted;
         }
 

@@ -5,4 +5,5 @@
   <Project Path="Masarak.Infrastructure/Masarak.Infrastructure.csproj" />
   <Project Path="Masarak.Tests/Masarak.Tests.csproj" />
   <Project Path="Masarak.Tests.HybridEnrollment/Masarak.Tests.HybridEnrollment.csproj" />
+  <Project Path="Masarak.Tests.ExamLifecycle/Masarak.Tests.ExamLifecycle.csproj" />
 </Solution>

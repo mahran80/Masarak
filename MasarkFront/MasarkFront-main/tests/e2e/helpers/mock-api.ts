@@ -654,6 +654,7 @@ export function validateContract(request: ContractRequest): ContractResult {
   // Query-free endpoints
   const queryFreeEndpoints = [
     '/api/profile',
+    '/api/subscriptions/me',
     '/api/admin/dashboard',
     '/api/teacher/dashboard/stats',
     '/api/teacher/dashboard/activities',
@@ -1374,6 +1375,22 @@ export async function setupMockApi(
     }
 
     // 9. Subscription & Hybrid Enrollment Endpoints (ENR-01)
+    if (pathname === '/api/subscriptions/me' && method === 'GET') {
+      await fulfillJson(200, {
+        hasActiveSubscription: true,
+        activeSubscription: {
+          subscriptionId: 901,
+          planId: 2,
+          planName: 'المنهج الكامل',
+          planType: 'FullCurriculum',
+          status: 'Active',
+          startDate: '2026-09-01T00:00:00.000Z',
+          endDate: '2027-06-30T23:59:59.000Z',
+        },
+      });
+      return;
+    }
+
     if (pathname === '/api/plans') {
       await fulfillJson(200, [
         {

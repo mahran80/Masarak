@@ -61,6 +61,10 @@ export class TeacherAssessmentService {
     return this.http.get<TeacherExam[]>(`${this.baseUrl}/teaching-assignments/${teachingAssignmentId}/exams`);
   }
 
+  getExam(examId: number): Observable<TeacherExam & { teachingAssignmentId?: number; lessonId?: number; instructions?: string; questions?: TeacherQuestion[] }> {
+    return this.http.get<TeacherExam & { teachingAssignmentId?: number; lessonId?: number; instructions?: string; questions?: TeacherQuestion[] }>(`${this.baseUrl}/exams/${examId}`);
+  }
+
   createExam(request: CreateExamRequest): Observable<TeacherExam> {
     return this.http.post<TeacherExam>(`${this.baseUrl}/exams`, request);
   }
@@ -119,5 +123,12 @@ export class TeacherAssessmentService {
 
   gradeStudentAnswer(answerId: number, request: GradeStudentAnswerRequest): Observable<void> {
     return this.http.post<void>(`${this.baseUrl}/grading/answers/${answerId}`, request);
+  }
+
+  downloadAnswerAttachment(studentExamId: number, answerId: number): Observable<Blob> {
+    return this.http.get(
+      `${this.baseUrl}/student-exams/${studentExamId}/answers/${answerId}/attachment`,
+      { responseType: 'blob' }
+    );
   }
 }

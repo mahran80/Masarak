@@ -12,6 +12,12 @@ namespace Masarak.Domain.Services
         /// Returns true if the student exam attempt is still within the allowed time window.
         /// </summary>
         public bool IsWithinTimeWindow(StudentExam attempt)
-            => DateTime.Now < attempt.ExpiresAt;
+            => IsWithinTimeWindow(attempt, DateTime.UtcNow);
+
+        /// <summary>
+        /// Returns true if the student exam attempt is strictly before its UTC deadline.
+        /// </summary>
+        public bool IsWithinTimeWindow(StudentExam attempt, DateTime utcNow)
+            => utcNow < attempt.ExpiresAt;
     }
 }

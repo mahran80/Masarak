@@ -109,6 +109,18 @@ namespace Masarak.Infrastructure.Messaging
             _logger.LogInformation("Phase 6: ExamFullyGraded for Student {StudentUserId}, StudentExam {StudentExamId}",
                 msg.StudentUserId, msg.StudentExamId);
 
+            var studentExam = await _context.StudentExams
+                .Include(se => se.Exam)
+                .FirstOrDefaultAsync(se => se.StudentExamId == msg.StudentExamId, context.CancellationToken);
+
+            if (studentExam?.Exam == null || DateTime.UtcNow < studentExam.Exam.EndTime)
+            {
+                _logger.LogInformation(
+                    "Phase 6: Skipping ExamFullyGraded notification for StudentExam {StudentExamId} before scheduled release ({EndTime}).",
+                    msg.StudentExamId, studentExam?.Exam?.EndTime);
+                return;
+            }
+
             // Notify the student
             await _notificationService.CreateAndPushAsync(
                 msg.StudentUserId,

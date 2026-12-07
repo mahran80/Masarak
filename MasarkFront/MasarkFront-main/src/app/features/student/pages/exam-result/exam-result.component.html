@@ -22,74 +22,121 @@
       <p class="mt-2 text-sm text-slate-600">{{ error() }}</p>
     </article>
   } @else if (result(); as res) {
-    <!-- Score Summary Card -->
-    <article class="flex flex-col items-center justify-between gap-6 rounded-lg border border-slate-200 bg-white p-6 text-center shadow-sm sm:flex-row sm:text-right">
-      <div>
-        <h2 class="text-lg font-bold text-slate-950">تفاصيل الدرجة</h2>
-        <p class="mt-1 text-sm text-slate-600">هذه هي نتيجتك النهائية في هذا الاختبار.</p>
+    @if (isInProgress(res)) {
+      <!-- In-Progress Notice -->
+      <article class="rounded-lg border border-amber-200 bg-white p-6 text-right shadow-sm">
+        <div class="flex items-center gap-2 text-amber-700">
+          <app-icon name="clock" [size]="20"></app-icon>
+          <h2 class="text-lg font-bold">الاختبار قيد التقدم</h2>
+        </div>
+        <p class="mt-2 text-sm text-slate-600">لم يتم تسليم هذا الاختبار بعد. يرجى إكمال الاختبار وتسليمه لعرض حالة التسليم والنتيجة.</p>
+      </article>
+    } @else if (!res.isReleased) {
+      <!-- Submitted / Pending Release Status & Timing Only -->
+      <article class="rounded-lg border border-slate-200 bg-white p-6 text-right shadow-sm space-y-4">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-950">تم تسليم الاختبار</h2>
+            <p class="mt-1 text-sm text-slate-600">النتيجة غير معلنة بعد. ستظهر الدرجة وتفاصيل الإجابات فور إعلان النتيجة.</p>
+          </div>
+          @if (res.status) {
+            <span class="inline-flex rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20">
+              {{ res.status }}
+            </span>
+          }
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2 text-sm">
+          @if (res.submittedAt) {
+            <div class="rounded-lg bg-slate-50 p-3">
+              <p class="font-semibold text-slate-500">وقت التسليم</p>
+              <p class="mt-1 font-medium text-slate-900">{{ res.submittedAt | date:'medium' }}</p>
+            </div>
+          }
+          @if (res.releaseAt) {
+            <div class="rounded-lg bg-slate-50 p-3">
+              <p class="font-semibold text-slate-500">موعد إعلان النتيجة</p>
+              <p class="mt-1 font-medium text-slate-900">{{ res.releaseAt | date:'medium' }}</p>
+            </div>
+          }
+        </div>
+
         @if (res.hasPendingManualGrading) {
-          <p class="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+          <p class="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
             <app-icon name="clock" [size]="16"></app-icon> بعض الأسئلة قيد التصحيح اليدوي
           </p>
         }
-      </div>
+      </article>
+    } @else {
+      <!-- Score Summary Card -->
+      <article class="flex flex-col items-center justify-between gap-6 rounded-lg border border-slate-200 bg-white p-6 text-center shadow-sm sm:flex-row sm:text-right">
+        <div>
+          <h2 class="text-lg font-bold text-slate-950">تفاصيل الدرجة</h2>
+          <p class="mt-1 text-sm text-slate-600">هذه هي نتيجتك النهائية في هذا الاختبار.</p>
+          @if (res.hasPendingManualGrading) {
+            <p class="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+              <app-icon name="clock" [size]="16"></app-icon> بعض الأسئلة قيد التصحيح اليدوي
+            </p>
+          }
+        </div>
 
-      <div class="flex flex-col items-center justify-center rounded-full border-4 sm:h-32 sm:w-32" 
-           [ngClass]="res.percentage >= 50 ? 'border-emerald-500 text-emerald-600' : 'border-rose-500 text-rose-600'">
-        <span class="text-3xl font-bold">{{ res.score }}</span>
-        <span class="text-sm font-semibold text-slate-500">من {{ res.maxScore }}</span>
-      </div>
-    </article>
+        <div class="flex flex-col items-center justify-center rounded-full border-4 sm:h-32 sm:w-32"
+             [ngClass]="(res.percentage ?? 0) >= 50 ? 'border-emerald-500 text-emerald-600' : 'border-rose-500 text-rose-600'">
+          <span class="text-3xl font-bold">{{ res.score }}</span>
+          <span class="text-sm font-semibold text-slate-500">من {{ res.maxScore }}</span>
+        </div>
+      </article>
 
-    <!-- Answers List -->
-    <div class="space-y-4">
-      <h3 class="text-xl font-bold text-slate-950">إجاباتك</h3>
-      
-      @for (answer of res.answers; track answer.questionId; let i = $index) {
-        <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="flex-1">
-              <div class="flex items-center gap-3">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700">
-                  {{ i + 1 }}
-                </span>
-                <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-md" [ngClass]="getBadgeClass(answer.gradingStatus)">
-                  {{ getStatusText(answer.gradingStatus) }}
-                </span>
-              </div>
-              <p class="mt-4 text-base font-medium text-slate-900" [innerHTML]="answer.questionText"></p>
-              
-              <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                <div class="rounded-lg bg-slate-50 p-4">
-                  <p class="text-sm font-semibold text-slate-500 mb-2">إجابتك</p>
-                  <p class="text-slate-900">{{ answer.yourAnswer || 'لم يتم الإجابة' }}</p>
+      <!-- Answers List -->
+      <div class="space-y-4">
+        <h3 class="text-xl font-bold text-slate-950">إجاباتك</h3>
+
+        @for (answer of res.answers; track answer.questionId; let i = $index) {
+          <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div class="flex-1">
+                <div class="flex items-center gap-3">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700">
+                    {{ i + 1 }}
+                  </span>
+                  <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-md" [ngClass]="getBadgeClass(answer.gradingStatus)">
+                    {{ getStatusText(answer.gradingStatus) }}
+                  </span>
                 </div>
-                
-                @if (answer.correctAnswer) {
-                  <div class="rounded-lg bg-emerald-50/50 p-4 ring-1 ring-inset ring-emerald-100">
-                    <p class="text-sm font-semibold text-emerald-700 mb-2">الإجابة الصحيحة</p>
-                    <p class="text-slate-900">{{ answer.correctAnswer }}</p>
+                <p class="mt-4 text-base font-medium text-slate-900" [innerHTML]="answer.questionText"></p>
+
+                <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div class="rounded-lg bg-slate-50 p-4">
+                    <p class="text-sm font-semibold text-slate-500 mb-2">إجابتك</p>
+                    <p class="text-slate-900">{{ answer.yourAnswer || 'لم يتم الإجابة' }}</p>
+                  </div>
+
+                  @if (answer.correctAnswer) {
+                    <div class="rounded-lg bg-emerald-50/50 p-4 ring-1 ring-inset ring-emerald-100">
+                      <p class="text-sm font-semibold text-emerald-700 mb-2">الإجابة الصحيحة</p>
+                      <p class="text-slate-900">{{ answer.correctAnswer }}</p>
+                    </div>
+                  }
+                </div>
+
+                @if (answer.feedback) {
+                  <div class="mt-4 rounded-lg bg-blue-50 p-4 text-blue-900 ring-1 ring-inset ring-blue-100">
+                    <p class="text-sm font-semibold mb-1">ملاحظات المعلم:</p>
+                    <p class="text-sm">{{ answer.feedback }}</p>
                   </div>
                 }
               </div>
 
-              @if (answer.feedback) {
-                <div class="mt-4 rounded-lg bg-blue-50 p-4 text-blue-900 ring-1 ring-inset ring-blue-100">
-                  <p class="text-sm font-semibold mb-1">ملاحظات المعلم:</p>
-                  <p class="text-sm">{{ answer.feedback }}</p>
-                </div>
-              }
+              <div class="mt-4 sm:mt-0 sm:mr-6 sm:w-32 sm:flex-shrink-0 sm:text-left text-right">
+                <p class="text-sm font-semibold text-slate-500">الدرجة المكتسبة</p>
+                <p class="text-xl font-bold" [ngClass]="answer.marksAwarded > 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  {{ answer.marksAwarded }} <span class="text-sm font-normal text-slate-400">/ {{ answer.maxMarks }}</span>
+                </p>
+              </div>
             </div>
-
-            <div class="mt-4 sm:mt-0 sm:mr-6 sm:w-32 sm:flex-shrink-0 sm:text-left text-right">
-              <p class="text-sm font-semibold text-slate-500">الدرجة المكتسبة</p>
-              <p class="text-xl font-bold" [ngClass]="answer.marksAwarded > 0 ? 'text-emerald-600' : 'text-rose-600'">
-                {{ answer.marksAwarded }} <span class="text-sm font-normal text-slate-400">/ {{ answer.maxMarks }}</span>
-              </p>
-            </div>
-          </div>
-        </article>
-      }
-    </div>
+          </article>
+        }
+      </div>
+    }
   }
 </div>

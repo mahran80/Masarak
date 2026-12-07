@@ -172,7 +172,7 @@ export class StudentExamsPageComponent implements OnInit, CanComponentDeactivate
   submitActiveExam(force = false): void {
     const activeExam = this.store.exam();
 
-    if (!activeExam || this.isSubmitting()) {
+    if (!activeExam || this.isSubmitting() || this.store.isExpired() || this.store.isSaving()) {
       return;
     }
 
@@ -183,22 +183,54 @@ export class StudentExamsPageComponent implements OnInit, CanComponentDeactivate
 
     this.isSubmitting.set(true);
     this.actionMessage.set(null);
-    
-    this.store.forceSaveNow().pipe(
-      switchMap(() => this.studentService.submitExam(activeExam.studentExamId)),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: (result) => {
-        this.examResult.set(result);
-        this.store.clearExam();
-        this.isSubmitting.set(false);
-        this.actionMessage.set('تم تسليم الاختبار بنجاح.');
-      },
-      error: (error: unknown) => {
-        this.isSubmitting.set(false);
-        this.actionMessage.set(this.studentService.resolveErrorMessage(error));
-      },
-    });
+
+    this.store
+      .forceSaveNow()
+      .pipe(
+        switchMap(() => this.studentService.submitExam(activeExam.studentExamId)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (result) => {
+          this.examResult.set(result);
+          this.store.clearExam();
+          this.isSubmitting.set(false);
+          this.actionMessage.set('تم تسليم الاختبار بنجاح.');
+        },
+        error: (error: unknown) => {
+          this.isSubmitting.set(false);
+          this.actionMessage.set(this.studentService.resolveErrorMessage(error));
+          this.reconcileAttemptWithServer(activeExam.examId);
+        },
+      });
+  }
+
+  onTimeUp(): void {
+    const activeExam = this.store.exam();
+    if (!activeExam) {
+      return;
+    }
+
+    this.store.markExpired();
+    this.showSubmitConfirm.set(false);
+    this.actionMessage.set(
+      'انتهى وقت الاختبار. تم إيقاف الحفظ التلقائي وجاري مزامنة الحالة من الخادم مع الاحتفاظ بالتعديلات غير المحفوظة.',
+    );
+    this.reconcileAttemptWithServer(activeExam.examId);
+  }
+
+  private reconcileAttemptWithServer(examId: StudentEntityId): void {
+    this.studentService
+      .getExamAttempt(examId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (attempt) => {
+          this.store.reconcileExam(attempt);
+        },
+        error: () => {
+          // Keep existing local state if canonical GET fails
+        },
+      });
   }
 
   private firstExamId(groups: StudentExamGroup[]): StudentEntityId | null {

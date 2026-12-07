@@ -48,20 +48,44 @@ namespace Masarak.Domain.Entities
                 StartTime    = startTime,
                 EndTime      = endTime,
                 DurationMins = durationMinutes,
-                Status       = ExamStatus.Published,
+                Status       = ExamStatus.Draft,
                 CreatedAt    = DateTime.UtcNow
             };
         }
 
         public void Publish()
         {
-            if (Status != ExamStatus.Published && (Questions == null || !Questions.Any()))
+            if (Status == ExamStatus.Published)
+                return;
+            if (Status == ExamStatus.Closed)
+                throw new InvalidOperationException("Cannot publish a closed exam.");
+
+            if (EndTime <= StartTime)
+                throw new InvalidOperationException("Exam end time must be after start time.");
+            if (DurationMins <= 0)
+                throw new InvalidOperationException("Exam duration must be greater than zero.");
+            if (Questions == null || !Questions.Any())
                 throw new InvalidOperationException("Cannot publish an exam with no questions.");
+            if (Questions.Any(q => q.Type == QuestionType.FileUpload))
+                throw new InvalidOperationException("FileUpload questions are currently paused and cannot be published.");
+            if (Questions.Any(q => q.Marks <= 0))
+                throw new InvalidOperationException("All questions must have positive marks.");
+            if (Questions.Any(q => q.IsAutoGraded && string.IsNullOrWhiteSpace(q.CorrectAns)))
+                throw new InvalidOperationException("All auto-graded questions (MCQ/TrueFalse/FillInBlank) must have a correct answer key.");
+            if (Questions.Any(q => q.Options != null && q.Options.Any() &&
+                !q.Options.Any(o => string.Equals(o.Label.ToString(), q.CorrectAns?.Trim(), StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidOperationException("Question correct answer key must match one of its option labels.");
+
             RecalculateTotalMarks();
             Status = ExamStatus.Published;
         }
 
-        public void Close() { Status = ExamStatus.Closed; }
+        public void Close()
+        {
+            if (Status == ExamStatus.Closed)
+                return;
+            Status = ExamStatus.Closed;
+        }
 
         public void RecalculateTotalMarks()
         {
@@ -70,6 +94,15 @@ namespace Masarak.Domain.Entities
 
         public void AttachToLesson(int lessonId) => LessonId = lessonId;
         public void DetachFromLesson() => LessonId = null;
+
+        public bool IsPublishedAndOpen(DateTime utcNow)
+            => Status == ExamStatus.Published && utcNow >= StartTime && utcNow < EndTime;
+
+        public DateTime ComputeAttemptDeadline(DateTime startedAtUtc)
+        {
+            var durationDeadline = startedAtUtc.AddMinutes(DurationMins);
+            return durationDeadline < EndTime ? durationDeadline : EndTime;
+        }
     }
 }
 
