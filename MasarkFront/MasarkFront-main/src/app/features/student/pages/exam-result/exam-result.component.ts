@@ -53,6 +53,11 @@ export class StudentExamResultPageComponent implements OnInit {
     });
   }
 
+  isInProgress(res: StudentExamResult): boolean {
+    const status = (res.status || '').toLowerCase();
+    return status === 'inprogress' || status === 'started';
+  }
+
   getBadgeClass(status: string): string {
     switch (status) {
       case 'Correct':
@@ -60,8 +65,10 @@ export class StudentExamResultPageComponent implements OnInit {
       case 'Incorrect':
         return 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20';
       case 'PendingReview':
+      case 'PendingManualGrading':
         return 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20';
       case 'PartiallyCorrect':
+      case 'AutoGraded':
         return 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20';
       default:
         return 'bg-slate-50 text-slate-700 ring-1 ring-inset ring-slate-600/20';
@@ -72,7 +79,9 @@ export class StudentExamResultPageComponent implements OnInit {
     switch (status) {
       case 'Correct': return 'إجابة صحيحة';
       case 'Incorrect': return 'إجابة خاطئة';
-      case 'PendingReview': return 'قيد التصحيح اليدوي';
+      case 'PendingReview':
+      case 'PendingManualGrading':
+        return 'قيد التصحيح اليدوي';
       case 'PartiallyCorrect': return 'إجابة صحيحة جزئياً';
       case 'AutoGraded': return 'مصحح آلياً';
       default: return status;

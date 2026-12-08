@@ -1,16 +1,17 @@
 import { BreadcrumbComponent } from '../../../../../shared/components/breadcrumb/breadcrumb.component';
 import { IconComponent } from '../../../../../shared/components/icon/icon.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TeacherAssessmentService } from '../../../services/teacher-assessment.service';
 import { ExamGradingReview, PendingAnswer } from '../../../models/teacher-assessment.model';
 
 @Component({
   selector: 'app-exam-grader',
   standalone: true,
-  imports: [BreadcrumbComponent, IconComponent, ReactiveFormsModule],
+  imports: [BreadcrumbComponent, IconComponent, ReactiveFormsModule, RouterLink],
   templateUrl: './exam-grader.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -26,6 +27,8 @@ export class ExamGraderComponent implements OnInit {
   readonly isLoading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   readonly isGrading = signal(false);
+  readonly isDownloadingAttachment = signal(false);
+  readonly attachmentError = signal<string | null>(null);
 
   gradeForm!: FormGroup;
 
@@ -54,10 +57,12 @@ export class ExamGraderComponent implements OnInit {
           this.isLoading.set(false);
           this.setFormForCurrentAnswer();
         },
-        error: (err) => {
-          this.errorMessage.set('فشل في تحميل بيانات التصحيح.');
+        error: (err: unknown) => {
+          const status = err instanceof HttpErrorResponse ? err.status : undefined;
+          this.errorMessage.set(status === 403
+            ? 'ليس لديك صلاحية لعرض هذه المحاولة.'
+            : status === 404 ? 'محاولة الاختبار غير موجودة.' : 'فشل في تحميل بيانات التصحيح.');
           this.isLoading.set(false);
-          console.error(err);
         }
       });
   }
@@ -104,6 +109,9 @@ export class ExamGraderComponent implements OnInit {
     const data = this.reviewData();
     if (!data) return;
 
+    this.attachmentError.set(null);
+    this.isDownloadingAttachment.set(false);
+
     const nextIndex = this.currentAnswerIndex() + 1;
     if (nextIndex < data.pendingAnswers.length) {
       this.currentAnswerIndex.set(nextIndex);
@@ -112,5 +120,39 @@ export class ExamGraderComponent implements OnInit {
       alert('تم الانتهاء من تصحيح جميع الأسئلة لهذا الطالب.');
       this.router.navigate(['/dashboard/teacher/assessment/grading']);
     }
+  }
+
+  downloadAttachment(): void {
+    const review = this.reviewData();
+    const answer = this.currentAnswer;
+    if (!review || !answer || !answer.hasAttachment || this.isDownloadingAttachment()) {
+      return;
+    }
+
+    this.isDownloadingAttachment.set(true);
+    this.attachmentError.set(null);
+
+    this.assessmentService
+      .downloadAnswerAttachment(review.studentExamId, answer.answerId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          const objectUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = `answer-${answer.answerId}-attachment`;
+          link.rel = 'noopener';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          this.isDownloadingAttachment.set(false);
+        },
+        error: (err) => {
+          this.attachmentError.set('فشل في تحميل المرفق. يرجى المحاولة مرة أخرى.');
+          this.isDownloadingAttachment.set(false);
+          console.error(err);
+        }
+      });
   }
 }

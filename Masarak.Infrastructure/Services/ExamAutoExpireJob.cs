@@ -1,5 +1,6 @@
 using Masarak.Application.Interfaces;
 using Masarak.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,11 +16,16 @@ namespace Masarak.Infrastructure.Services
     {
         private readonly IServiceProvider _serviceProvider;
         private readonly ILogger<ExamAutoExpireJob> _logger;
+        private readonly TimeProvider _timeProvider;
 
-        public ExamAutoExpireJob(IServiceProvider serviceProvider, ILogger<ExamAutoExpireJob> logger)
+        public ExamAutoExpireJob(
+            IServiceProvider serviceProvider,
+            ILogger<ExamAutoExpireJob> logger,
+            TimeProvider? timeProvider = null)
         {
             _serviceProvider = serviceProvider;
             _logger = logger;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,16 +50,17 @@ namespace Masarak.Infrastructure.Services
             _logger.LogInformation("ExamAutoExpireJob is stopping.");
         }
 
-        private async Task ProcessExpiredExamsAsync(CancellationToken ct)
+        public async Task ProcessExpiredExamsAsync(CancellationToken ct = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            var studentExamRepo = scope.ServiceProvider.GetRequiredService<IStudentExamRepository>();
             var dbContext = scope.ServiceProvider.GetRequiredService<Masarak.Infrastructure.Persistence.Context>();
             
-            var now = DateTime.UtcNow;
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
 
             // 1. Auto-close published Exams whose EndTime has passed
-            var expiredParentExams = dbContext.Exams.Where(e => e.Status == ExamStatus.Published && e.EndTime < now);
+            var expiredParentExams = await dbContext.Exams
+                .Where(e => e.Status == ExamStatus.Published && e.EndTime < now)
+                .ToListAsync(ct);
             foreach (var exam in expiredParentExams)
             {
                 exam.Close();
@@ -61,62 +68,45 @@ namespace Masarak.Infrastructure.Services
             }
 
             // 2. Auto-close published Assignments whose DueDate has passed
-            var expiredAssignments = dbContext.Assignments.Where(a => a.Status == AssignmentStatus.Published && a.DueDate < now);
+            var expiredAssignments = await dbContext.Assignments
+                .Where(a => a.Status == AssignmentStatus.Published && a.DueDate < now)
+                .ToListAsync(ct);
             foreach (var assignment in expiredAssignments)
             {
                 assignment.Close();
                 _logger.LogInformation($"Auto-closed Assignment {assignment.AssignmentId} as its deadline has passed.");
             }
 
-            if (expiredParentExams.Any() || expiredAssignments.Any())
+            if (expiredParentExams.Count + expiredAssignments.Count > 0)
             {
                 await dbContext.SaveChangesAsync(ct);
             }
 
-            // 3. Auto-submit Student Exam Attempts
-            var expiredExams = await studentExamRepo.GetExpiredInProgressAsync(now, ct);
+            // 3. Auto-expire Student Exam Attempts (deterministic up-to-100 due IDs, fresh scope per ID)
+            var dueAttemptIds = await dbContext.StudentExams
+                .Where(se => se.Status == StudentExamStatus.InProgress && se.ExpiresAt <= now)
+                .OrderBy(se => se.ExpiresAt)
+                .ThenBy(se => se.StudentExamId)
+                .Select(se => se.StudentExamId)
+                .Take(100)
+                .ToListAsync(ct);
 
-            if (!expiredExams.Any()) return;
+            if (dueAttemptIds.Count == 0) return;
 
-            _logger.LogInformation($"Found {expiredExams.Count()} expired student exam attempts to auto-submit.");
+            _logger.LogInformation($"Found {dueAttemptIds.Count} expired student exam attempts to auto-submit.");
 
-            foreach (var attempt in expiredExams)
+            foreach (var studentExamId in dueAttemptIds)
             {
-                attempt.Status = StudentExamStatus.AutoExpired;
-                attempt.SubmittedAt = attempt.ExpiresAt; // Mark submission time as the exact expiry time
-
-                // Run auto-grading logic over it
-                decimal totalAutoScore = 0;
-                bool needsManualGrading = false;
-                var autoGradingService = new Masarak.Domain.Services.AutoGradingService();
-
-                foreach (var answer in attempt.StudentAnswers)
+                try
                 {
-                    if (answer.Question.IsAutoGraded)
-                    {
-                        var score = autoGradingService.Grade(answer.Question, answer);
-                        totalAutoScore += score;
-                    }
-                    else
-                    {
-                        needsManualGrading = true;
-                    }
+                    using var attemptScope = _serviceProvider.CreateScope();
+                    var assessmentService = attemptScope.ServiceProvider.GetRequiredService<IAssessmentService>();
+                    await assessmentService.ExpireExamAttemptAsync(studentExamId, ct);
                 }
-
-                attempt.ApplyAutoGrading(totalAutoScore);
-
-                if (!needsManualGrading)
+                catch (Exception ex)
                 {
-                    attempt.FinalizeFullAutoGrading(totalAutoScore);
+                    _logger.LogError(ex, "Error auto-expiring StudentExam {StudentExamId}.", studentExamId);
                 }
-                else
-                {
-                    attempt.HasPendingManualGrading = true;
-                }
-
-                await studentExamRepo.UpdateAsync(attempt, ct);
-
-                // Future: Dispatch ExamSubmittedEvent here
             }
         }
     }

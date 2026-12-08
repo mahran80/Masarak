@@ -53,12 +53,20 @@ namespace Masarak.Domain.Entities
                 var totalExamMax   = examList.Sum(e => e.Exam?.TotalMarks ?? e.Exam?.MaxScore ?? 100);
                 AvgExam = totalExamMax > 0 ? (totalExamScore / totalExamMax) * 100 : 0;
             }
+            else
+            {
+                AvgExam = 0;
+            }
 
             if (subList.Any())
             {
                 var totalSubScore = subList.Sum(s => s.Score ?? 0);
                 var totalSubMax   = subList.Sum(s => s.Assignment?.MaxScore ?? 100);
                 AvgAssignment = totalSubMax > 0 ? (totalSubScore / totalSubMax) * 100 : 0;
+            }
+            else
+            {
+                AvgAssignment = 0;
             }
 
             UpdatedAt = DateTime.UtcNow;

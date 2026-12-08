@@ -57,6 +57,7 @@ export class QuestionEditorComponent implements OnInit {
         marks: this.questionToEdit.marks,
         difficulty: this.questionToEdit.difficulty,
         order: this.questionToEdit.order,
+        correctAnswer: this.questionToEdit.correctAnswer ?? ''
       });
 
       if (this.questionToEdit.options) {

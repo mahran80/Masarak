@@ -116,7 +116,9 @@ namespace Masarak.API.Controllers
             var parentId = int.Parse(User.FindFirstValue("userid") ?? "0");
             try
             {
-                var year = academicYear ?? Masarak.Domain.ValueObjects.AcademicYear.Current().Year.ToString();
+                var utcNow = DateTime.UtcNow;
+                var defaultYear = utcNow.Month >= 9 ? utcNow.Year : utcNow.Year - 1;
+                var year = string.IsNullOrWhiteSpace(academicYear) ? defaultYear.ToString() : academicYear;
                 var dtos = await assessmentService.GetStudentPerformanceForParentAsync(parentId, childId, year, ct);
                 return Ok(dtos);
             }

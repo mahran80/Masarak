@@ -58,6 +58,40 @@ namespace Masarak.Infrastructure.Services
             return sasUri.ToString();
         }
 
+        public async Task<Stream> OpenReadAsync(string blobName, string containerName, CancellationToken ct = default)
+        {
+            if (!IsSafeOpaqueName(blobName))
+                throw new ArgumentException("Invalid blob name.", nameof(blobName));
+
+            if (!IsSafeOpaqueName(containerName))
+                throw new ArgumentException("Invalid container name.", nameof(containerName));
+
+            var blobContainerClient = _blobServiceClient.GetBlobContainerClient(containerName);
+            var blobClient = blobContainerClient.GetBlobClient(blobName);
+
+            if (!await blobClient.ExistsAsync(ct))
+                throw new FileNotFoundException($"Blob {blobName} not found in container {containerName}.");
+
+            return await blobClient.OpenReadAsync(cancellationToken: ct);
+        }
+
+        private static bool IsSafeOpaqueName(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value is "." or "..")
+                return false;
+
+            if (value.Contains('\0') ||
+                value.Contains('/') ||
+                value.Contains('\\') ||
+                value.Contains(':'))
+                return false;
+
+            if (value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return false;
+
+            return string.Equals(Path.GetFileName(value), value, StringComparison.Ordinal);
+        }
+
         public async Task DeleteAsync(string blobName, string containerName, CancellationToken ct = default)
         {
             var blobContainerClient = _blobServiceClient.GetBlobContainerClient(containerName);

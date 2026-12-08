@@ -98,7 +98,7 @@ export class AnswerInputComponent {
 
   isTextQuestion(): boolean {
     const qt = (this.question.questionType || '').toLowerCase();
-    return qt.includes('text') || qt.includes('short') || qt.includes('essay');
+    return qt.includes('text') || qt.includes('short') || qt.includes('essay') || qt.includes('fill');
   }
 
   isSingleChoiceQuestion(): boolean {

@@ -606,6 +606,8 @@ namespace Masarak.Tests.HybridEnrollment
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = DateTime.UtcNow.AddDays(29)
             };
+            sub.SubscriptionSubjects.Add(new SubscriptionSubject { SubjectId = 1 });
+            sub.SubscriptionSubjects.Add(new SubscriptionSubject { SubjectId = 2 });
             fixture.Db.Subscriptions.Add(sub);
             await fixture.Db.SaveChangesAsync();
 
@@ -613,7 +615,7 @@ namespace Masarak.Tests.HybridEnrollment
             var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 sessionService.GetStudentSessionByIdAsync(100, 501));
 
-            Assert.Contains("Forbidden: Student is not enrolled in this specific subject", ex.Message);
+            Assert.Contains("Forbidden: Student is not eligible for this session.", ex.Message);
 
             // 5. Now grant Student 1 entitlement to Physics (Subject 2) as well
             enrollment.StudentClassSubjects.Add(new StudentClassSubject { StudentClassId = enrollment.StudentClassId, SubjectId = 2 });
@@ -1506,32 +1508,42 @@ namespace Masarak.Tests.HybridEnrollment
             var entitledStudentHub = CreateHub(fixture.Db, 100, AppRoles.Student, proxy);
             var unentitledStudentHub = CreateHub(fixture.Db, 101, AppRoles.Student, proxy);
 
-            // 1. Assigned Teacher can draw
-            await teacherHub.DrawWhiteboard(601, new { x = 1, y = 2 });
+            await teacherHub.JoinSession(601);
+            await entitledStudentHub.JoinSession(601);
+            try
+            {
+                // 1. Assigned Teacher can draw
+                await teacherHub.DrawWhiteboard(601, new { x = 1, y = 2 });
 
-            // 2. Unassigned Teacher is denied
-            await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
-                otherTeacherHub.DrawWhiteboard(601, new { x = 1, y = 2 }));
+                // 2. Unassigned Teacher is denied
+                await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
+                    otherTeacherHub.DrawWhiteboard(601, new { x = 1, y = 2 }));
 
-            // 3. Entitled Student WITHOUT permission is denied
-            await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
-                entitledStudentHub.DrawWhiteboard(601, new { x = 1, y = 2 }));
+                // 3. Entitled Student WITHOUT permission is denied
+                await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
+                    entitledStudentHub.DrawWhiteboard(601, new { x = 1, y = 2 }));
 
-            // 4. Teacher grants permission -> Entitled student CAN draw
-            await teacherHub.GrantWhiteboardAccess(601, "100");
-            await entitledStudentHub.DrawWhiteboard(601, new { x = 5, y = 6 });
+                // 4. Teacher grants permission -> Entitled student CAN draw
+                await teacherHub.GrantWhiteboardAccess(601, "100");
+                await entitledStudentHub.DrawWhiteboard(601, new { x = 5, y = 6 });
 
-            // 5. Teacher revokes permission -> Entitled student is denied again
-            await teacherHub.RevokeWhiteboardAccess(601, "100");
-            await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
-                entitledStudentHub.DrawWhiteboard(601, new { x = 5, y = 6 }));
+                // 5. Teacher revokes permission -> Entitled student is denied again
+                await teacherHub.RevokeWhiteboardAccess(601, "100");
+                await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
+                    entitledStudentHub.DrawWhiteboard(601, new { x = 5, y = 6 }));
 
-            // 6. Unentitled Student (Subject 2 only) is denied JoinSession AND DrawWhiteboard (even if granted)
-            await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
-                unentitledStudentHub.JoinSession(601));
-            await teacherHub.GrantWhiteboardAccess(601, "101");
-            await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
-                unentitledStudentHub.DrawWhiteboard(601, new { x = 1, y = 1 }));
+                // 6. Unentitled Student (Subject 2 only) is denied JoinSession AND DrawWhiteboard (even if granted)
+                await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
+                    unentitledStudentHub.JoinSession(601));
+                await teacherHub.GrantWhiteboardAccess(601, "101");
+                await Assert.ThrowsAsync<Microsoft.AspNetCore.SignalR.HubException>(() =>
+                    unentitledStudentHub.DrawWhiteboard(601, new { x = 1, y = 1 }));
+            }
+            finally
+            {
+                await teacherHub.LeaveSession(601);
+                await entitledStudentHub.LeaveSession(601);
+            }
         }
 
         // ── T_ENR_SEC_03: Student Dashboard PerSubject filtering & FullCurriculum compatibility ──

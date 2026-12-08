@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Masarak.Application.Exceptions;
 
 namespace Masarak.API.Extensions
 {
@@ -45,6 +47,16 @@ namespace Masarak.API.Extensions
                 context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
 
                 var response = new { success = false, message = "Forbidden: You do not have permission to access this resource." };
+                await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+            }
+            catch (RetryableAssessmentException ex)
+            {
+                _logger.LogWarning(ex, "Retryable assessment lock contention occurred.");
+                context.Response.ContentType = "application/json";
+                context.Response.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
+                context.Response.Headers.RetryAfter = ex.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+
+                var response = new { success = false, message = "The assessment is temporarily busy. Please try again shortly." };
                 await context.Response.WriteAsync(JsonSerializer.Serialize(response));
             }
             catch (Exception ex)

@@ -578,10 +578,14 @@ namespace Masarak.Infrastructure.Services.AI
 
             var studentId = student.StudentId;
 
+            var now = DateTime.UtcNow;
             var query = _context.StudentExams
                 .Include(se => se.Exam).ThenInclude(e => e.Lesson).ThenInclude(l => l.ContentItems)
                 .Include(se => se.StudentAnswers).ThenInclude(sa => sa.Question)
-                .Where(se => se.StudentId == studentId && se.Exam.TeachingAssignment.SubjectId == subjectId && se.Status == StudentExamStatus.Graded);
+                .Where(se => se.StudentId == studentId
+                          && se.Exam.TeachingAssignment.SubjectId == subjectId
+                          && se.Status == StudentExamStatus.Graded
+                          && now >= se.Exam.EndTime);
 
             if (!string.IsNullOrEmpty(reportMonth))
             {
@@ -643,9 +647,12 @@ namespace Masarak.Infrastructure.Services.AI
 
         private async Task<List<PerformanceTrendDto>> GetPerformanceTrendsAsync(int studentId, CancellationToken ct)
         {
+            var now = DateTime.UtcNow;
             var exams = await _context.StudentExams
                 .Include(se => se.Exam).ThenInclude(e => e.TeachingAssignment).ThenInclude(ta => ta.Subject)
-                .Where(se => se.StudentId == studentId && se.Status == Domain.Enums.StudentExamStatus.Graded)
+                .Where(se => se.StudentId == studentId
+                          && se.Status == Domain.Enums.StudentExamStatus.Graded
+                          && now >= se.Exam.EndTime)
                 .OrderBy(se => se.Exam.StartTime)
                 .ToListAsync(ct);
 

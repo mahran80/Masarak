@@ -2,7 +2,7 @@ import { BreadcrumbComponent } from '../../../../../shared/components/breadcrumb
 import { IconComponent } from '../../../../../shared/components/icon/icon.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../../../../environments/environment';
@@ -21,6 +21,7 @@ import { QuestionEditorComponent } from '../question-editor/question-editor.comp
 export class ExamCreatorComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly assessmentService = inject(TeacherAssessmentService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly http = inject(HttpClient);
@@ -70,12 +71,18 @@ export class ExamCreatorComponent implements OnInit {
         }
       });
 
+    const examIdParam = this.route.snapshot.queryParamMap.get('examId');
+    const stepParam = this.route.snapshot.queryParamMap.get('step');
+    if (examIdParam) {
+      this.loadDraftExam(Number(examIdParam), stepParam === '2' ? 2 : 1);
+    }
+
     this.http.get<any[]>(`${environment.apiUrl}/teacher/assignments`)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (assignments) => {
           this.teachingAssignments.set(assignments);
-          if (assignments.length > 0) {
+          if (assignments.length > 0 && !this.examForm.get('teachingAssignmentId')?.value && !examIdParam) {
             this.examForm.patchValue({ teachingAssignmentId: assignments[0].id });
           }
         },
@@ -83,9 +90,68 @@ export class ExamCreatorComponent implements OnInit {
       });
   }
 
+  private toDateTimeLocal(isoString?: string): string {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  private loadDraftExam(examId: number, targetStep: 1 | 2): void {
+    this.assessmentService.getExam(examId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (exam) => {
+          this.createdExam.set(exam);
+          this.questions.set(exam.questions ?? []);
+
+          if (exam.teachingAssignmentId) {
+            this.lessonsService.getLessons(Number(exam.teachingAssignmentId))
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe(res => this.lessons.set(res));
+          }
+
+          this.examForm.patchValue({
+            teachingAssignmentId: exam.teachingAssignmentId ?? '',
+            lessonId: exam.lessonId ?? '',
+            title: exam.title ?? '',
+            instructions: exam.instructions ?? '',
+            startTime: this.toDateTimeLocal(exam.startTime),
+            endTime: this.toDateTimeLocal(exam.endTime),
+            durationMinutes: exam.durationMinutes ?? 60,
+          }, { emitEvent: false });
+
+          this.goToStep(targetStep);
+        },
+        error: (err) => {
+          this.errorMessage.set('فشل في تحميل بيانات الاختبار.');
+          console.error(err);
+        }
+      });
+  }
+
+  goToStep(step: 1 | 2): void {
+    this.currentStep.set(step);
+    const examId = this.createdExam()?.examId;
+    if (examId) {
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { examId, step },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
+  }
+
   onSaveMeta(): void {
     if (this.examForm.invalid) {
       this.examForm.markAllAsTouched();
+      return;
+    }
+
+    if (this.createdExam()) {
+      this.goToStep(2);
       return;
     }
 
@@ -105,7 +171,7 @@ export class ExamCreatorComponent implements OnInit {
       .subscribe({
         next: (exam) => {
           this.createdExam.set(exam);
-          this.currentStep.set(2);
+          this.goToStep(2);
           this.isSubmitting.set(false);
         },
         error: (err) => {

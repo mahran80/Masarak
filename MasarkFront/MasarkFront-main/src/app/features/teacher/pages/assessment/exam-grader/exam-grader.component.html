@@ -8,7 +8,7 @@
   @if (isLoading()) {
     <div class="h-64 bg-white rounded-[24px] border border-slate-100 shadow-sm animate-pulse"></div>
   } @else if (errorMessage()) {
-    <div class="bg-rose-50 text-rose-600 p-4 rounded-xl text-sm font-bold border border-rose-100">
+    <div role="alert" class="bg-rose-50 text-rose-600 p-4 rounded-xl text-sm font-bold border border-rose-100">
       {{ errorMessage() }}
     </div>
   } @else if (reviewData(); as data) {
@@ -65,14 +65,26 @@
           @if (currentAnswer.answerText) {
             <p class="text-slate-800 bg-slate-50 p-4 rounded-xl border border-slate-200 whitespace-pre-wrap leading-relaxed">{{ currentAnswer.answerText }}</p>
           } 
-          @if (currentAnswer.fileUrl) {
-            <div class="mt-4">
-              <a [href]="currentAnswer.fileUrl" target="_blank" class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-3 rounded-xl text-sm font-bold transition-all border border-slate-200">
-                <span><app-icon name="link" size="1.2em"></app-icon></span> عرض المرفق
-              </a>
+          @if (currentAnswer.hasAttachment) {
+            <div class="mt-4 space-y-2">
+              <button
+                type="button"
+                (click)="downloadAttachment()"
+                [disabled]="isDownloadingAttachment()"
+                [attr.aria-busy]="isDownloadingAttachment()"
+                aria-label="تحميل مرفق إجابة الطالب"
+                class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 px-4 py-3 rounded-xl text-sm font-bold transition-all border border-slate-200">
+                <span><app-icon name="link" size="1.2em"></app-icon></span>
+                {{ isDownloadingAttachment() ? 'جاري تحميل المرفق...' : 'تحميل المرفق' }}
+              </button>
+              @if (attachmentError()) {
+                <p role="alert" class="text-xs text-rose-600 font-bold">
+                  {{ attachmentError() }}
+                </p>
+              }
             </div>
           }
-          @if (!currentAnswer.answerText && !currentAnswer.fileUrl) {
+          @if (!currentAnswer.answerText && !currentAnswer.hasAttachment) {
             <p class="text-slate-400 font-bold italic">لم يقدم الطالب إجابة نصية أو ملف.</p>
           }
         </div>

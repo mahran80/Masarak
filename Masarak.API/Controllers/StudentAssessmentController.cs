@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using Masarak.API.Policies;
 using Masarak.Application.DTOs;
+using Masarak.Application.Exceptions;
 using Masarak.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Masarak.API.Controllers
 {
@@ -69,22 +71,40 @@ namespace Masarak.API.Controllers
             return Ok(dto);
         }
 
+        [HttpGet("exams/{examId}/attempt")]
+        [ProducesResponseType(typeof(ExamAttemptDto), 200)]
+        public async Task<IActionResult> GetExamAttempt(int examId, CancellationToken ct)
+        {
+            var dto = await _assessmentService.GetExamAttemptAsync(GetUserId(), examId, ct);
+            return Ok(dto);
+        }
+
         [HttpPost("student-exams/{studentExamId}/answers")]
+        [ProducesResponseType(typeof(SaveAnswerResultDto), 200)]
+        [ProducesResponseType(400)]
+        [ProducesResponseType(409)]
         public async Task<IActionResult> SaveAnswer(int studentExamId, [FromForm] SaveAnswerRequest request, IFormFile? file, CancellationToken ct)
         {
-            Stream? fileStream = null;
-            string? fileName = null;
-            string? contentType = null;
-
             if (file != null)
-            {
-                fileStream = file.OpenReadStream();
-                fileName = file.FileName;
-                contentType = file.ContentType;
-            }
+                return BadRequest(new { message = "File uploads are not supported for exam answers." });
 
-            await _assessmentService.SaveAnswerAsync(GetUserId(), studentExamId, request, fileStream, fileName, contentType, ct);
-            return Ok();
+            try
+            {
+                var result = await _assessmentService.SaveAnswerAsync(GetUserId(), studentExamId, request, null, null, null, ct);
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (AnswerRevisionConflictException)
+            {
+                return Conflict(new { message = "Answer revision conflict. Please refresh and try again." });
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new { message = "Answer revision conflict. Please refresh and try again." });
+            }
         }
 
         [HttpPost("student-exams/{studentExamId}/submit")]

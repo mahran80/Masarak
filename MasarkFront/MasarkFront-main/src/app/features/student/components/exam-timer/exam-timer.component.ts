@@ -26,16 +26,20 @@ import { CommonModule } from '@angular/common';
 export class ExamTimerComponent implements OnInit, OnDestroy {
   @Input({ required: true }) durationSeconds = 0;
   @Input() startTime: string = new Date().toISOString();
+  @Input() expiresAt?: string;
   
   @Output() timeUp = new EventEmitter<void>();
   @Output() timeWarning = new EventEmitter<number>();
 
   private warningEmitted = false;
+  private timeUpEmitted = false;
+  private initMonotonicMs = 0;
+  private initialRemainingSeconds = 0;
   readonly remainingSeconds = signal<number>(0);
   
   readonly formattedTime = computed(() => {
     const totalSeconds = this.remainingSeconds();
-    if (totalSeconds <= 0) return '00:00:00';
+    if (totalSeconds <= 0) return '00:00';
     
     const h = Math.floor(totalSeconds / 3600);
     const m = Math.floor((totalSeconds % 3600) / 60);
@@ -54,7 +58,8 @@ export class ExamTimerComponent implements OnInit, OnDestroy {
   private intervalId?: ReturnType<typeof setInterval>;
 
   ngOnInit(): void {
-    // Calculate initial remaining time based on startTime
+    this.initMonotonicMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.initialRemainingSeconds = this.resolveInitialRemainingSeconds();
     this.updateTime();
     
     // Update every second
@@ -69,13 +74,33 @@ export class ExamTimerComponent implements OnInit, OnDestroy {
     }
   }
 
+  private resolveInitialRemainingSeconds(): number {
+    if (this.durationSeconds > 0) {
+      return Math.floor(this.durationSeconds);
+    }
+
+    if (this.expiresAt) {
+      const expiresMs = Date.parse(this.expiresAt);
+      if (!Number.isNaN(expiresMs)) {
+        return Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+      }
+    }
+
+    if (this.startTime) {
+      const startMs = Date.parse(this.startTime);
+      if (!Number.isNaN(startMs)) {
+        const elapsed = Math.floor((Date.now() - startMs) / 1000);
+        return Math.max(0, this.durationSeconds - elapsed);
+      }
+    }
+
+    return 0;
+  }
+
   private updateTime(): void {
-    const start = new Date(this.startTime).getTime();
-    const now = new Date().getTime();
-    
-    // Elapsed time in seconds
-    const elapsed = Math.floor((now - start) / 1000);
-    const remaining = Math.max(0, this.durationSeconds - elapsed);
+    const nowMonotonicMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const elapsed = Math.max(0, Math.floor((nowMonotonicMs - this.initMonotonicMs) / 1000));
+    const remaining = Math.max(0, this.initialRemainingSeconds - elapsed);
     
     this.remainingSeconds.set(remaining);
     
@@ -84,7 +109,8 @@ export class ExamTimerComponent implements OnInit, OnDestroy {
       this.timeWarning.emit(remaining);
     }
 
-    if (remaining <= 0) {
+    if (remaining <= 0 && !this.timeUpEmitted) {
+      this.timeUpEmitted = true;
       if (this.intervalId) clearInterval(this.intervalId);
       this.timeUp.emit();
     }

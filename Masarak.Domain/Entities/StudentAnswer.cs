@@ -26,6 +26,7 @@ namespace Masarak.Domain.Entities
         public bool?                IsCorrect      { get; set; }
         public decimal?             MarksAwarded   { get; set; }
         public string?              TeacherFeedback { get; set; }
+        public long                 Revision       { get; set; } = 0;
 
         // ── Navigation ──────────────────────────────────────────────────────
         public virtual StudentExam StudentExam { get; set; } = null!;

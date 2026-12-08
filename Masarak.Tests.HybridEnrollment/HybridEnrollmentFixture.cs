@@ -160,13 +160,42 @@ namespace Masarak.Tests.HybridEnrollment
             return new SessionService(sessionRepo, taRepo, studentClassRepo, conflictChecker, Db);
         }
 
-        public static string TestSqlServerConnectionString(string dbName) =>
-            $"Server=.\\SQLEXPRESS;Database={dbName};Integrated Security=True;TrustServerCertificate=True;Connect Timeout=15";
+        public static string TestSqlServerConnectionString(string dbName, int? connectTimeoutSeconds = null)
+        {
+            if (string.IsNullOrWhiteSpace(dbName))
+            {
+                throw new ArgumentException("Database name must be provided.", nameof(dbName));
+            }
+
+            var baseConnectionString = Environment.GetEnvironmentVariable("ENR_TEST_SQL_CONNECTION");
+            var builder = string.IsNullOrWhiteSpace(baseConnectionString)
+                ? new SqlConnectionStringBuilder
+                {
+                    DataSource = @".\SQLEXPRESS",
+                    IntegratedSecurity = true,
+                    TrustServerCertificate = true,
+                    ConnectTimeout = 15
+                }
+                : new SqlConnectionStringBuilder(baseConnectionString);
+
+            builder.InitialCatalog = dbName;
+            if (connectTimeoutSeconds.HasValue)
+            {
+                builder.ConnectTimeout = connectTimeoutSeconds.Value;
+            }
+
+            return builder.ConnectionString;
+        }
 
         public static async Task<(Context Context, string DbName, Func<Task> Cleanup)> CreateIsolatedSqlServerDatabaseAsync()
         {
             var dbName = "Masarak_Test_ENR01_" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            var masterCs = "Server=.\\SQLEXPRESS;Database=master;Integrated Security=True;TrustServerCertificate=True;Connect Timeout=5";
+            if (!dbName.StartsWith("Masarak_Test_ENR01_", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Refusing to create non-run-owned catalog '{dbName}'.");
+            }
+
+            var masterCs = TestSqlServerConnectionString("master", connectTimeoutSeconds: 5);
 
             await using (var masterConn = new SqlConnection(masterCs))
             {
@@ -176,28 +205,42 @@ namespace Masarak.Tests.HybridEnrollment
                 await cmd.ExecuteNonQueryAsync();
             }
 
-            var connStr = $"Server=.\\SQLEXPRESS;Database={dbName};Integrated Security=True;TrustServerCertificate=True;Connect Timeout=15";
-            var options = new DbContextOptionsBuilder<Context>()
-                .UseSqlServer(connStr)
-                .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
-                .Options;
-
-            var ctx = new Context(options);
-            await ctx.Database.MigrateAsync();
-
+            Context? ctx = null;
             Func<Task> cleanup = async () =>
             {
+                if (!dbName.StartsWith("Masarak_Test_ENR01_", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
                 try
                 {
-                    ctx.Dispose();
+                    ctx?.Dispose();
                     await using var masterConn = new SqlConnection(masterCs);
                     await masterConn.OpenAsync();
                     await using var cmd = masterConn.CreateCommand();
-                    cmd.CommandText = $"ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}];";
+                    cmd.CommandText = $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END";
                     await cmd.ExecuteNonQueryAsync();
                 }
                 catch { }
             };
+
+            try
+            {
+                var connStr = TestSqlServerConnectionString(dbName, connectTimeoutSeconds: 15);
+                var options = new DbContextOptionsBuilder<Context>()
+                    .UseSqlServer(connStr)
+                    .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
+                    .Options;
+
+                ctx = new Context(options);
+                await ctx.Database.MigrateAsync();
+            }
+            catch
+            {
+                await cleanup();
+                throw;
+            }
 
             return (ctx, dbName, cleanup);
         }

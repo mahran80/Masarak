@@ -37,6 +37,17 @@ namespace Masarak.Application.DTOs
         int ExamId, string Title, DateTime StartTime, DateTime EndTime, 
         int DurationMinutes, decimal TotalMarks, ExamStatus Status, int QuestionCount);
 
+    public record TeacherQuestionDetailDto(
+        int QuestionId, QuestionType Type, string Text, decimal Marks,
+        DifficultyLevel Difficulty, int Order, string? CorrectAnswer,
+        IEnumerable<QuestionOptionDto>? Options);
+
+    public record TeacherExamDetailDto(
+        int ExamId, string Title, DateTime StartTime, DateTime EndTime,
+        int DurationMinutes, decimal TotalMarks, ExamStatus Status, int QuestionCount,
+        int TeachingAssignmentId, int? LessonId, string? Instructions,
+        IEnumerable<TeacherQuestionDetailDto> Questions);
+
     public record QuestionDto(
         int QuestionId, QuestionType Type, string Text, decimal Marks, 
         DifficultyLevel Difficulty, int Order, IEnumerable<QuestionOptionDto>? Options);
@@ -83,7 +94,7 @@ namespace Masarak.Application.DTOs
         IEnumerable<PendingExamSummaryDto> Exams, 
         IEnumerable<PendingAssignmentSummaryDto> Assignments);
 
-    public record PendingExamSummaryDto(int ExamId, string ExamTitle, int PendingAnswersCount);
+    public record PendingExamSummaryDto(int ExamId, string ExamTitle, int PendingAnswersCount, int StudentExamId = 0);
     public record PendingAssignmentSummaryDto(int AssignmentId, string AssignmentTitle, int PendingSubmissionsCount);
 
     public record ExamGradingReviewDto(
@@ -92,7 +103,9 @@ namespace Masarak.Application.DTOs
 
     public record PendingAnswerDto(
         int AnswerId, int QuestionId, string QuestionText, decimal MaxMarks, 
-        string? AnswerText, string? FileUrl);
+        string? AnswerText, string? FileUrl, bool HasAttachment = false);
+
+    public record ExamAnswerAttachmentDto(Stream Content, string FileName);
 
     public class GradeStudentAnswerRequest
     {
@@ -119,21 +132,27 @@ namespace Masarak.Application.DTOs
     public record ExamAttemptDto(
         int StudentExamId, int ExamId, string ExamTitle, DateTime ExpiresAt, 
         int SecondsRemaining, IEnumerable<QuestionDto> Questions, 
-        IEnumerable<SavedAnswerDto> SavedAnswers);
+        IEnumerable<SavedAnswerDto> SavedAnswers,
+        DateTime? StartedAt = null, DateTime? ServerNowUtc = null);
 
-    public record SavedAnswerDto(int QuestionId, string? AnswerText, string? SelectedOptionId);
+    public record SavedAnswerDto(int QuestionId, string? AnswerText, string? SelectedOptionId, string Revision = "0");
 
     public class SaveAnswerRequest
     {
         public int QuestionId { get; set; }
         public string? AnswerText { get; set; }
         public string? SelectedOptionId { get; set; }
+        [Required] public string ExpectedRevision { get; set; } = null!;
         // File handling separate
     }
 
+    public record SaveAnswerResultDto(int QuestionId, string Revision, DateTime ServerNowUtc);
+
     public record ExamResultDto(
-        int StudentExamId, decimal FinalScore, decimal TotalMarks, decimal Percentage, 
-        bool HasPendingManualGrading, IEnumerable<AnswerResultDto> Answers);
+        int StudentExamId, decimal? FinalScore, decimal? TotalMarks, decimal? Percentage,
+        bool HasPendingManualGrading, IEnumerable<AnswerResultDto> Answers,
+        StudentExamStatus Status = StudentExamStatus.InProgress, bool IsReleased = false,
+        DateTime? SubmittedAt = null, DateTime? ReleaseAt = null);
 
     public record AnswerResultDto(
         int QuestionId, string QuestionText, string? YourAnswer, string? CorrectAnswer, 

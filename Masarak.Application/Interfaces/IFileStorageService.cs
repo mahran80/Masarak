@@ -16,6 +16,11 @@ namespace Masarak.Application.Interfaces
         Task<string> GenerateSignedDownloadUrlAsync(string blobName, string containerName, TimeSpan expiry, CancellationToken ct = default);
 
         /// <summary>
+        /// Opens a read-only stream for a trusted, safe opaque blob name in the specified container.
+        /// </summary>
+        Task<Stream> OpenReadAsync(string blobName, string containerName, CancellationToken ct = default);
+
+        /// <summary>
         /// Deletes a blob from storage.
         /// </summary>
         Task DeleteAsync(string blobName, string containerName, CancellationToken ct = default);

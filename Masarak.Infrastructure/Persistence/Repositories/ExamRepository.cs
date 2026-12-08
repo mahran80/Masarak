@@ -37,9 +37,12 @@ namespace Masarak.Infrastructure.Persistence.Repositories
             return await _context.Exams
                 .Include(e => e.TeachingAssignment)
                 .Include(e => e.Questions) // Need question count for DTOs
-                .Where(e => e.TeachingAssignment.ClassId == classId &&
+                .Where(e => e.TeachingAssignment != null &&
+                            e.TeachingAssignment.ClassId == classId &&
                             e.TeachingAssignment.SubjectId == subjectId &&
-                            e.Status == Masarak.Domain.Enums.ExamStatus.Published)
+                            e.Status == Masarak.Domain.Enums.ExamStatus.Published &&
+                            e.StartTime <= now &&
+                            now < e.EndTime)
                 .OrderBy(e => e.StartTime)
                 .ToListAsync(ct);
         }

@@ -1,10 +1,13 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 
+import { SUPPRESS_PLACEMENT_ERROR_UI } from '../../../core/interceptors/error.interceptor';
 import { AuthStateService } from '../../../core/services/auth-state-service';
+import { SubscriptionApiService } from '../../../core/services/subscription-api-service';
 import { environment } from '../../../../environments/environment';
 import {
+  SaveStudentExamAnswerItemResponse,
   SaveStudentExamAnswersRequest,
   SaveStudentExamAnswersResponse,
   StartStudentExamResponse,
@@ -144,6 +147,13 @@ interface SavedAnswerDto {
   questionId?: number;
   answerText?: string | null;
   selectedOptionId?: string | null;
+  revision?: string | null;
+}
+
+interface SaveExamAnswerResponseDto {
+  questionId?: StudentEntityId;
+  revision?: string | null;
+  serverNowUtc?: string;
 }
 
 interface ExamAttemptDto {
@@ -158,9 +168,13 @@ interface ExamAttemptDto {
 
 interface ExamResultDto {
   studentExamId?: number;
-  finalScore?: number;
+  status?: string | null;
+  isReleased?: boolean;
+  finalScore?: number | null;
   totalMarks?: number;
-  percentage?: number;
+  percentage?: number | null;
+  submittedAt?: string | null;
+  releaseAt?: string | null;
   hasPendingManualGrading?: boolean;
   answers?: any[];
 }
@@ -178,6 +192,7 @@ interface SubjectPerformanceDto {
 export class StudentService {
   private readonly http = inject(HttpClient);
   private readonly authState = inject(AuthStateService);
+  private readonly subscriptionApi = inject(SubscriptionApiService);
   private readonly baseUrl = `${environment.apiUrl}/student`;
 
   getProfile(academicYear?: StudentAcademicYear): Observable<StudentProfile> {
@@ -198,10 +213,18 @@ export class StudentService {
     );
   }
 
-  getMyClass(academicYear?: StudentAcademicYear): Observable<StudentClass> {
+  getMyClass(
+    academicYear?: StudentAcademicYear,
+    options?: { suppressPlacementErrorUi?: boolean },
+  ): Observable<StudentClass> {
+    const context = options?.suppressPlacementErrorUi
+      ? new HttpContext().set(SUPPRESS_PLACEMENT_ERROR_UI, true)
+      : undefined;
+
     return this.http
       .get<StudentEnrollmentDto>(`${this.baseUrl}/my-class`, {
         params: this.buildParams({ academicYear }),
+        context,
       })
       .pipe(map((dto) => this.mapClass(dto)));
   }
@@ -301,34 +324,53 @@ export class StudentService {
       .pipe(map((attempt) => this.mapExamAttempt(attempt, examId)));
   }
 
+  getExamAttempt(examId: StudentEntityId): Observable<StartStudentExamResponse> {
+    return this.http
+      .get<ExamAttemptDto>(
+        `${this.baseUrl}/assessment/exams/${encodeURIComponent(String(examId))}/attempt`,
+      )
+      .pipe(map((attempt) => this.mapExamAttempt(attempt, examId)));
+  }
+
   saveExamAnswers(
     studentExamId: StudentEntityId,
     request: SaveStudentExamAnswersRequest,
   ): Observable<SaveStudentExamAnswersResponse> {
-    const answerRequests = request.answers
-      .filter((answer) => this.hasAnswerPayload(answer))
-      .map((answer) =>
-        this.http.post<void>(
-          `${this.baseUrl}/assessment/student-exams/${encodeURIComponent(
-            String(studentExamId),
-          )}/answers`,
-          this.createExamAnswerFormData(answer),
-        ),
-      );
-
-    if (answerRequests.length === 0) {
+    if (request.answers.length === 0) {
       return of({
         studentExamId,
         savedAt: new Date().toISOString(),
         message: 'No answers to save.',
+        savedAnswers: [],
       });
     }
 
+    const answerRequests = request.answers.map((answer) =>
+      this.http
+        .post<SaveExamAnswerResponseDto>(
+          `${this.baseUrl}/assessment/student-exams/${encodeURIComponent(
+            String(studentExamId),
+          )}/answers`,
+          this.createExamAnswerFormData(answer),
+        )
+        .pipe(
+          map((response): SaveStudentExamAnswerItemResponse => ({
+            questionId: response?.questionId ?? answer.questionId,
+            revision:
+              typeof response?.revision === 'string' && response.revision.length > 0
+                ? response.revision
+                : answer.revision ?? '0',
+            serverNowUtc: response?.serverNowUtc,
+          })),
+        ),
+    );
+
     return forkJoin(answerRequests).pipe(
-      map(() => ({
+      map((savedAnswers) => ({
         studentExamId,
-        savedAt: new Date().toISOString(),
+        savedAt: savedAnswers.find((item) => item.serverNowUtc)?.serverNowUtc ?? new Date().toISOString(),
         message: 'Answers saved.',
+        savedAnswers,
       })),
     );
   }
@@ -368,20 +410,76 @@ export class StudentService {
   }
 
   getDashboardData(academicYear?: StudentAcademicYear): Observable<StudentDashboardData> {
-    return this.getMyClass(academicYear).pipe(
-      switchMap((classInfo) => {
-        const selectedAcademicYear = classInfo.academicYear ?? academicYear;
+    return this.subscriptionApi.getMySubscriptionStatus().pipe(
+      switchMap((subStatus) => {
+        if (!subStatus.hasActiveSubscription || !subStatus.activeSubscription) {
+          return of(this.createUnplacedDashboardData('inactive_unplaced'));
+        }
 
-        return forkJoin({
-          profile: of(this.createProfile(classInfo)),
-          classInfo: of(classInfo),
-          courses: this.getCourses(),
-          schedule: this.getSchedule(selectedAcademicYear),
-          attendance: this.getAttendance(selectedAcademicYear),
-          performance: this.getPerformance(selectedAcademicYear),
-        });
+        const planType = subStatus.activeSubscription.planType;
+
+        return this.getMyClass(academicYear, { suppressPlacementErrorUi: true }).pipe(
+          switchMap((classInfo) => {
+            const selectedAcademicYear = classInfo.academicYear ?? academicYear;
+
+            return forkJoin({
+              profile: of(this.createProfile(classInfo)),
+              classInfo: of(classInfo),
+              courses: this.getCourses(),
+              schedule: this.getSchedule(selectedAcademicYear),
+              attendance: this.getAttendance(selectedAcademicYear),
+              performance: this.getPerformance(selectedAcademicYear),
+              placementState: of('placed' as const),
+              planType: of(planType),
+            });
+          }),
+          catchError((error: unknown) => {
+            if (error instanceof HttpErrorResponse) {
+              if (
+                error.status === 404 &&
+                error.error?.message === 'Not enrolled in any class for this academic year.'
+              ) {
+                return of(this.createUnplacedDashboardData('active_unplaced'));
+              }
+              if (error.status === 402 && error.error?.code === 'SUBSCRIPTION_REQUIRED') {
+                return of(this.createUnplacedDashboardData('inactive_unplaced'));
+              }
+            }
+
+            return throwError(() => error);
+          }),
+        );
       }),
     );
+  }
+
+  private createUnplacedDashboardData(
+    placementState: 'active_unplaced' | 'inactive_unplaced',
+  ): StudentDashboardData {
+    const user = this.authState.user();
+
+    return {
+      profile: {
+        studentId: user?.userId,
+        fullName: user?.fullName || 'طالب',
+        email: user?.email ?? '',
+        gradeName: '',
+        academicStatus: placementState === 'active_unplaced' ? 'بانتظار التسكين' : 'اشتراك غير فعال',
+      },
+      classInfo: null,
+      courses: [],
+      schedule: [],
+      attendance: {
+        totalSessions: 0,
+        presentCount: 0,
+        absentCount: 0,
+        excusedCount: 0,
+        attendanceRate: 0,
+        subjects: [],
+      },
+      performance: [],
+      placementState,
+    };
   }
 
   getContentLibrary(): Observable<StudentContentGroup[]> {
@@ -729,6 +827,10 @@ export class StudentService {
       answerText: answer.answerText ?? undefined,
       selectedOptionId,
       selectedChoiceIds: selectedOptionId ? [selectedOptionId] : undefined,
+      revision:
+        typeof answer.revision === 'string' && answer.revision.length > 0
+          ? answer.revision
+          : '0',
     };
   }
 
@@ -736,17 +838,23 @@ export class StudentService {
     result: ExamResultDto,
     studentExamId: StudentEntityId,
   ): StudentExamResult {
-    const score = result.finalScore ?? 0;
+    const score = result.finalScore ?? null;
     const maxScore = result.totalMarks ?? 0;
     const percentage =
-      result.percentage ?? (maxScore > 0 ? Math.round((score / maxScore) * 100) : 0);
+      result.percentage ??
+      (score !== null && maxScore > 0 ? Math.round((score / maxScore) * 100) : null);
+    const isReleased = result.isReleased ?? score !== null;
 
     return {
       studentExamId: result.studentExamId ?? studentExamId,
+      status: result.status ?? undefined,
+      isReleased,
       score,
       maxScore,
       percentage,
-      gradeLetter: this.toGradeLetter(percentage),
+      gradeLetter: percentage !== null ? this.toGradeLetter(percentage) : undefined,
+      submittedAt: result.submittedAt ?? undefined,
+      releaseAt: result.releaseAt ?? undefined,
       hasPendingManualGrading: result.hasPendingManualGrading,
       answers: result.answers?.map((a: any) => ({
         questionId: a.questionId,
@@ -795,26 +903,21 @@ export class StudentService {
   private createExamAnswerFormData(answer: StudentExamAnswer): FormData {
     const formData = new FormData();
     const selectedOptionId = this.getSelectedOptionId(answer);
+    const trimmedAnswerText = answer.answerText?.trim();
 
     formData.append('QuestionId', String(answer.questionId));
-
-    if (answer.answerText?.trim()) {
-      formData.append('AnswerText', answer.answerText.trim());
-    }
+    formData.append(
+      'ExpectedRevision',
+      typeof answer.revision === 'string' && answer.revision.length > 0 ? answer.revision : '0',
+    );
 
     if (selectedOptionId) {
       formData.append('SelectedOptionId', selectedOptionId);
-    }
-
-    if (answer.file) {
-      formData.append('file', answer.file);
+    } else {
+      formData.append('AnswerText', trimmedAnswerText ?? '');
     }
 
     return formData;
-  }
-
-  private hasAnswerPayload(answer: StudentExamAnswer): boolean {
-    return Boolean(answer.answerText?.trim() || this.getSelectedOptionId(answer) || answer.file);
   }
 
   private getSelectedOptionId(answer: StudentExamAnswer): string | undefined {

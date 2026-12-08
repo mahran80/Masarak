@@ -26,6 +26,7 @@ namespace Masarak.Infrastructure.Persistence.Repositories
                 .Include(se => se.Exam)
                     .ThenInclude(e => e.Questions) // Need max marks for grading computation
                 .Include(se => se.Student)
+                    .ThenInclude(student => student.User)
                 .Include(se => se.StudentAnswers)
                     .ThenInclude(sa => sa.Question)
                 .FirstOrDefaultAsync(se => se.StudentExamId == studentExamId, ct);

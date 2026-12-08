@@ -59,6 +59,7 @@ export interface StudentExamAnswer {
   answerText?: string;
   selectedChoiceIds?: StudentEntityId[];
   selectedOptionId?: string;
+  revision?: string;
   file?: File | null;
 }
 
@@ -66,10 +67,17 @@ export interface SaveStudentExamAnswersRequest {
   answers: StudentExamAnswer[];
 }
 
+export interface SaveStudentExamAnswerItemResponse {
+  questionId: StudentEntityId;
+  revision: string;
+  serverNowUtc?: string;
+}
+
 export interface SaveStudentExamAnswersResponse {
   studentExamId: StudentEntityId;
   savedAt?: string;
   message?: string;
+  savedAnswers?: SaveStudentExamAnswerItemResponse[];
 }
 
 export interface StudentExamAnswerResult {
@@ -86,12 +94,15 @@ export interface StudentExamAnswerResult {
 export interface StudentExamResult {
   studentExamId: StudentEntityId;
   examId?: StudentEntityId;
-  score: number;
+  status?: string;
+  isReleased?: boolean;
+  score: number | null;
   maxScore: number;
-  percentage: number;
+  percentage: number | null;
   gradeLetter?: string;
   passed?: boolean;
-  submittedAt?: string;
+  submittedAt?: string | null;
+  releaseAt?: string | null;
   hasPendingManualGrading?: boolean;
   answers?: StudentExamAnswerResult[];
 }
