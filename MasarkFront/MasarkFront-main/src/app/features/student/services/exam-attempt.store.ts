@@ -94,9 +94,19 @@ export class ExamAttemptStore {
     return ex?.questions?.length || 0;
   });
 
-  readonly answeredQuestionsCount = computed(() => {
-    return Object.keys(this.answers()).length;
-  });
+  private readonly answeredQuestionIds = computed(() => new Set(
+    Object.values(this.answers())
+      .filter(answer => Boolean(
+        answer.answerText?.trim() || answer.selectedOptionId?.trim() ||
+        answer.selectedChoiceIds?.length || answer.file,
+      ))
+      .map(answer => String(answer.questionId)),
+  ));
+  readonly answeredQuestionsCount = computed(() => this.answeredQuestionIds().size);
+
+  isQuestionAnswered(questionId: StudentEntityId): boolean {
+    return this.answeredQuestionIds().has(String(questionId));
+  }
 
   // Triggers and dirty/revision tracking for serialized auto-save
   private readonly autoSaveTrigger = new Subject<void>();

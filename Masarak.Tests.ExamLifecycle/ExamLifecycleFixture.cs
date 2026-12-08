@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -19,6 +20,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,10 +47,19 @@ public sealed class ExamLifecycleFixture : IAsyncLifetime
     private static readonly HashSet<string> SystemDatabases =
         new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb" };
 
+    private readonly CommitFaultTransactionInterceptor _commitFaultInterceptor = new();
+    private readonly AttemptLockObservationInterceptor _attemptLockInterceptor = new();
+    private readonly StaleReadDuplicateKeyInterceptor _staleReadDuplicateKeyInterceptor = new();
+    private readonly StaleReadSaveChangesInterceptor _staleReadSaveChangesInterceptor;
     private TestServer? _server;
     private string? _connectionString;
     private string? _databaseName;
     private string? _originalCatalog;
+
+    public ExamLifecycleFixture()
+    {
+        _staleReadSaveChangesInterceptor = new StaleReadSaveChangesInterceptor(_staleReadDuplicateKeyInterceptor);
+    }
 
     public bool IsConfigured { get; private set; }
     public DateTime FixedUtcNow { get; } = new(2026, 6, 15, 10, 0, 0, DateTimeKind.Utc);
@@ -85,7 +96,8 @@ public sealed class ExamLifecycleFixture : IAsyncLifetime
             {
                 services.AddDbContext<Context>(options =>
                     options.UseSqlServer(_connectionString, sql =>
-                        sql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null)));
+                        sql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorNumbersToAdd: null))
+                        .AddInterceptors(_commitFaultInterceptor, _attemptLockInterceptor, _staleReadDuplicateKeyInterceptor, _staleReadSaveChangesInterceptor));
 
                 services.AddScoped<IAssignmentRepository, AssignmentRepository>();
                 services.AddScoped<IExamRepository, ExamRepository>();
@@ -189,6 +201,59 @@ public sealed class ExamLifecycleFixture : IAsyncLifetime
             throw new InvalidOperationException("TestServer is not initialized.");
 
         return _server.CreateClient();
+    }
+
+    public int CommitFaultFiredCount => _commitFaultInterceptor.FiredCount;
+
+    public IDisposable ArmOneShotPreCommitFault()
+        => _commitFaultInterceptor.ArmOneShot(CommitFaultMode.BeforeCommit);
+
+    public IDisposable ArmOneShotPostCommitFault()
+        => _commitFaultInterceptor.ArmOneShot(CommitFaultMode.AfterCommit);
+
+    public IDisposable ArmOneShotPostCommitFault(Func<CancellationToken, Task>? onBeforeThrow)
+        => _commitFaultInterceptor.ArmOneShot(CommitFaultMode.AfterCommit, onBeforeThrow);
+
+    public void ResetCommitFault()
+        => _commitFaultInterceptor.Reset();
+
+    internal string? RunOwnedConnectionString => _connectionString;
+
+    public IServiceScope CreateServiceScope()
+    {
+        if (_server == null)
+            throw new InvalidOperationException("TestServer is not initialized.");
+
+        return _server.Services.CreateScope();
+    }
+
+    public async Task<SqlConnection> OpenRunOwnedSqlConnectionAsync(
+        bool disablePooling = false,
+        CancellationToken ct = default)
+    {
+        if (!IsConfigured || string.IsNullOrWhiteSpace(_connectionString) || string.IsNullOrWhiteSpace(_databaseName))
+            throw new InvalidOperationException("Fixture SQL connection is not configured.");
+
+        VerifyRunOwnedCatalogName(_databaseName, _originalCatalog);
+
+        var csb = new SqlConnectionStringBuilder(_connectionString);
+        VerifyRunOwnedCatalogName(csb.InitialCatalog, _originalCatalog);
+        if (disablePooling)
+        {
+            csb.Pooling = false;
+        }
+
+        var connection = new SqlConnection(csb.ConnectionString);
+        await connection.OpenAsync(ct);
+
+        if (!string.Equals(connection.Database, _databaseName, StringComparison.Ordinal))
+        {
+            await connection.DisposeAsync();
+            throw new InvalidOperationException(
+                $"Connected database '{connection.Database}' does not match expected run-owned catalog '{_databaseName}'.");
+        }
+
+        return connection;
     }
 
     public async Task<(int StudentExamId, int AnswerId, string BlobName)> SeedLegacyStudentAnswerAttachmentAsync(string blobName)
@@ -439,6 +504,318 @@ public sealed class ExamLifecycleFixture : IAsyncLifetime
             var principal = new ClaimsPrincipal(identity);
             var ticket = new AuthenticationTicket(principal, TestSchemeName);
             return Task.FromResult(AuthenticateResult.Success(ticket));
+        }
+    }
+
+    public IDisposable ArmAttemptLockObservation(out Task observed)
+    {
+        return _attemptLockInterceptor.ArmOneShot(out observed);
+    }
+
+    public IDisposable ArmOneShotStaleStartRead()
+        => _staleReadDuplicateKeyInterceptor.ArmOneShot();
+
+    public int StaleStartReadCount => _staleReadDuplicateKeyInterceptor.StaleReadCount;
+    public int ObservedUniqueKeyViolationCount => _staleReadDuplicateKeyInterceptor.UniqueKeyViolationCount;
+    public int? LastUniqueKeyViolationNumber => _staleReadDuplicateKeyInterceptor.LastViolationNumber;
+    public string? LastUniqueKeyViolationMessage => _staleReadDuplicateKeyInterceptor.LastViolationMessage;
+
+    private enum CommitFaultMode
+    {
+        None = 0,
+        BeforeCommit = 1,
+        AfterCommit = 2
+    }
+
+    private sealed class CommitFaultTransactionInterceptor : DbTransactionInterceptor
+    {
+        private int _armedMode = (int)CommitFaultMode.None;
+        private int _firedCount;
+        private Func<CancellationToken, Task>? _postCommitCallback;
+
+        public int FiredCount => Volatile.Read(ref _firedCount);
+
+        public IDisposable ArmOneShot(CommitFaultMode mode, Func<CancellationToken, Task>? postCommitCallback = null)
+        {
+            Volatile.Write(ref _firedCount, 0);
+            Volatile.Write(ref _postCommitCallback, postCommitCallback);
+            Interlocked.Exchange(ref _armedMode, (int)mode);
+            return new FaultArmScope(this);
+        }
+
+        public void Reset()
+        {
+            Interlocked.Exchange(ref _armedMode, (int)CommitFaultMode.None);
+            Volatile.Write(ref _postCommitCallback, null);
+            Volatile.Write(ref _firedCount, 0);
+        }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.CompareExchange(
+                    ref _armedMode,
+                    (int)CommitFaultMode.None,
+                    (int)CommitFaultMode.BeforeCommit) == (int)CommitFaultMode.BeforeCommit)
+            {
+                Interlocked.Increment(ref _firedCount);
+                throw new TimeoutException("Synthetic one-shot pre-commit fault.");
+            }
+
+            return base.TransactionCommittingAsync(transaction, eventData, result, cancellationToken);
+        }
+
+        public override async Task TransactionCommittedAsync(
+            DbTransaction transaction,
+            TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.CompareExchange(
+                    ref _armedMode,
+                    (int)CommitFaultMode.None,
+                    (int)CommitFaultMode.AfterCommit) == (int)CommitFaultMode.AfterCommit)
+            {
+                var callback = Interlocked.Exchange(ref _postCommitCallback, null);
+                if (callback != null)
+                {
+                    await callback(cancellationToken);
+                }
+
+                Interlocked.Increment(ref _firedCount);
+                throw new TimeoutException("Synthetic one-shot post-commit fault.");
+            }
+
+            await base.TransactionCommittedAsync(transaction, eventData, cancellationToken);
+        }
+
+        private sealed class FaultArmScope(CommitFaultTransactionInterceptor owner) : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    owner.Reset();
+                }
+            }
+        }
+    }
+
+    private sealed class AttemptLockObservationInterceptor : DbCommandInterceptor
+    {
+        private int _armed;
+        private TaskCompletionSource? _tcs;
+
+        public IDisposable ArmOneShot(out Task observed)
+        {
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref _tcs, tcs);
+            Interlocked.Exchange(ref _armed, 1);
+            observed = tcs.Task;
+            return new ArmScope(this);
+        }
+
+        public void Reset()
+        {
+            Interlocked.Exchange(ref _armed, 0);
+            Volatile.Write(ref _tcs, null);
+        }
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result)
+        {
+            TryObserve(command);
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            TryObserve(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private void TryObserve(DbCommand command)
+        {
+            var sql = command.CommandText;
+            if (string.IsNullOrEmpty(sql) ||
+                !sql.Contains("SELECT", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("student_exams", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _armed, 0, 1) == 1)
+            {
+                Volatile.Read(ref _tcs)?.TrySetResult();
+            }
+        }
+
+        private sealed class ArmScope(AttemptLockObservationInterceptor owner) : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    owner.Reset();
+                }
+            }
+        }
+    }
+
+    private sealed class StaleReadDuplicateKeyInterceptor : DbCommandInterceptor
+    {
+        private int _armed;
+        private int _observingFailures;
+        private int _staleReadCount;
+        private int _uniqueKeyViolationCount;
+        private int _lastViolationNumber;
+        private string? _lastViolationMessage;
+
+        public int StaleReadCount => Volatile.Read(ref _staleReadCount);
+        public int UniqueKeyViolationCount => Volatile.Read(ref _uniqueKeyViolationCount);
+        public int? LastViolationNumber => Volatile.Read(ref _lastViolationNumber) is var n && n == 0 ? null : n;
+        public string? LastViolationMessage => Volatile.Read(ref _lastViolationMessage);
+
+        public IDisposable ArmOneShot()
+        {
+            Volatile.Write(ref _staleReadCount, 0);
+            Volatile.Write(ref _uniqueKeyViolationCount, 0);
+            Volatile.Write(ref _lastViolationNumber, 0);
+            Volatile.Write(ref _lastViolationMessage, null);
+            Interlocked.Exchange(ref _observingFailures, 1);
+            Interlocked.Exchange(ref _armed, 1);
+            return new ArmScope(this);
+        }
+
+        public void Reset()
+        {
+            Interlocked.Exchange(ref _armed, 0);
+            Interlocked.Exchange(ref _observingFailures, 0);
+        }
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result)
+        {
+            TryConsumeStaleRead(command);
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            TryConsumeStaleRead(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private void TryConsumeStaleRead(DbCommand command)
+        {
+            if (Volatile.Read(ref _armed) == 0)
+            {
+                return;
+            }
+
+            var sql = command.CommandText;
+            if (string.IsNullOrEmpty(sql) ||
+                !sql.Contains("SELECT", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("[student_exams]", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("[student_answers]", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("[StudentId]", StringComparison.OrdinalIgnoreCase) ||
+                !sql.Contains("[ExamId]", StringComparison.OrdinalIgnoreCase) ||
+                sql.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var topIndex = sql.IndexOf("TOP(1)", StringComparison.OrdinalIgnoreCase);
+            var topLength = 6;
+            if (topIndex < 0)
+            {
+                topIndex = sql.IndexOf("TOP (1)", StringComparison.OrdinalIgnoreCase);
+                topLength = 7;
+            }
+
+            if (topIndex < 0)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _armed, 0, 1) == 1)
+            {
+                command.CommandText = string.Concat(
+                    sql.AsSpan(0, topIndex),
+                    "TOP(0)",
+                    sql.AsSpan(topIndex + topLength));
+                Interlocked.Increment(ref _staleReadCount);
+            }
+        }
+
+        internal void ObserveFailure(Exception exception)
+        {
+            if (Volatile.Read(ref _observingFailures) == 0)
+            {
+                return;
+            }
+
+            for (var current = exception; current != null; current = current.InnerException)
+            {
+                if (current is SqlException sqlEx &&
+                    sqlEx.Number is 2601 or 2627 &&
+                    sqlEx.Message.Contains("UX_student_exams_Exam_Student", StringComparison.OrdinalIgnoreCase))
+                {
+                    Interlocked.Increment(ref _uniqueKeyViolationCount);
+                    Volatile.Write(ref _lastViolationNumber, sqlEx.Number);
+                    Volatile.Write(ref _lastViolationMessage, sqlEx.Message);
+                    return;
+                }
+            }
+        }
+
+        private sealed class ArmScope(StaleReadDuplicateKeyInterceptor owner) : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    owner.Reset();
+                }
+            }
+        }
+    }
+
+    private sealed class StaleReadSaveChangesInterceptor(StaleReadDuplicateKeyInterceptor owner) : SaveChangesInterceptor
+    {
+        public override void SaveChangesFailed(DbContextErrorEventData eventData)
+        {
+            owner.ObserveFailure(eventData.Exception);
+            base.SaveChangesFailed(eventData);
+        }
+
+        public override Task SaveChangesFailedAsync(
+            DbContextErrorEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            owner.ObserveFailure(eventData.Exception);
+            return base.SaveChangesFailedAsync(eventData, cancellationToken);
         }
     }
 }

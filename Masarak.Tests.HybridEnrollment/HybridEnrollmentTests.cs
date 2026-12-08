@@ -606,6 +606,8 @@ namespace Masarak.Tests.HybridEnrollment
                 StartDate = DateTime.UtcNow.AddDays(-1),
                 EndDate = DateTime.UtcNow.AddDays(29)
             };
+            sub.SubscriptionSubjects.Add(new SubscriptionSubject { SubjectId = 1 });
+            sub.SubscriptionSubjects.Add(new SubscriptionSubject { SubjectId = 2 });
             fixture.Db.Subscriptions.Add(sub);
             await fixture.Db.SaveChangesAsync();
 
@@ -613,7 +615,7 @@ namespace Masarak.Tests.HybridEnrollment
             var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 sessionService.GetStudentSessionByIdAsync(100, 501));
 
-            Assert.Contains("Forbidden: Student is not enrolled in this specific subject", ex.Message);
+            Assert.Contains("Forbidden: Student is not eligible for this session.", ex.Message);
 
             // 5. Now grant Student 1 entitlement to Physics (Subject 2) as well
             enrollment.StudentClassSubjects.Add(new StudentClassSubject { StudentClassId = enrollment.StudentClassId, SubjectId = 2 });

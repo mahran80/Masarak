@@ -1,5 +1,6 @@
 using System.Globalization;
 using Masarak.Application.DTOs;
+using Masarak.Application.Exceptions;
 using Masarak.Application.Interfaces;
 using Masarak.Domain.Entities;
 using Masarak.Domain.Enums;
@@ -7,6 +8,7 @@ using Masarak.Domain.Services;
 using Masarak.Domain.Events;
 using Masarak.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MassTransit;
 
 namespace Masarak.Infrastructure.Services
@@ -28,6 +30,7 @@ namespace Masarak.Infrastructure.Services
         private readonly ExamTimerEnforcer _timerEnforcer;
         private readonly IPublishEndpoint _publishEndpoint;
         private readonly TimeProvider _timeProvider;
+        private readonly IServiceScopeFactory? _scopeFactory;
 
         public AssessmentService(
             IAssignmentRepository assignmentRepo,
@@ -42,7 +45,8 @@ namespace Masarak.Infrastructure.Services
             ISubscriptionAccessService accessService,
             Context context,
             IPublishEndpoint publishEndpoint,
-            TimeProvider? timeProvider = null)
+            TimeProvider? timeProvider = null,
+            IServiceScopeFactory? scopeFactory = null)
         {
             _assignmentRepo = assignmentRepo;
             _examRepo = examRepo;
@@ -57,6 +61,7 @@ namespace Masarak.Infrastructure.Services
             _context = context;
             _publishEndpoint = publishEndpoint;
             _timeProvider = timeProvider ?? TimeProvider.System;
+            _scopeFactory = scopeFactory;
             _autoGradingService = new AutoGradingService();
             _timerEnforcer = new ExamTimerEnforcer();
         }
@@ -65,20 +70,16 @@ namespace Masarak.Infrastructure.Services
 
         private async Task<T> ExecuteWithExamLockAsync<T>(int examId, Func<Task<T>> action, CancellationToken ct)
         {
-            var strategy = _context.Database.CreateExecutionStrategy();
-            return await strategy.ExecuteAsync(async () =>
+            return await SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(_context, async tx =>
             {
-                _context.ChangeTracker.Clear();
-                await using var tx = await _context.Database.BeginTransactionAsync(ct);
-
                 await _context.Exams
                     .FromSqlInterpolated($"SELECT * FROM [exams] WITH (UPDLOCK, ROWLOCK) WHERE [ExamId] = {examId}")
                     .FirstOrDefaultAsync(ct);
 
                 var result = await action();
-                await tx.CommitAsync(ct);
+                await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
                 return result;
-            });
+            }, ct);
         }
 
         private Task ExecuteWithExamLockAsync(int examId, Func<Task> action, CancellationToken ct)
@@ -125,37 +126,17 @@ namespace Masarak.Infrastructure.Services
             return student.StudentId;
         }
 
-        private async Task<bool> HasExamEligibilityAsync(int studentUserId, int studentId, int classId, int subjectId, int academicYear, CancellationToken ct)
-        {
-            var studentClass = await _context.StudentClasses
-                .Include(sc => sc.StudentClassSubjects)
-                .FirstOrDefaultAsync(sc => sc.StudentId == studentId &&
-                                           sc.ClassId == classId &&
-                                           sc.AcademicYear == academicYear &&
-                                           sc.IsActive, ct);
-
-            if (studentClass == null)
-                return false;
-
-            if (studentClass.EnrollmentType == EnrollmentType.PerSubject &&
-                !studentClass.StudentClassSubjects.Any(scs => scs.SubjectId == subjectId))
-            {
-                return false;
-            }
-
-            var now = UtcNow;
-            return await _context.Subscriptions
-                .AnyAsync(s => s.UserId == studentUserId &&
-                               s.Status == SubscriptionStatus.Active &&
-                               s.StartDate <= now &&
-                               s.EndDate >= now &&
-                               s.Plan.IsActive &&
-                               (s.Plan.Type == PlanType.FullCurriculum ||
-                                s.Plan.Type == PlanType.Monthly ||
-                                (s.Plan.Type == PlanType.PerSubject &&
-                                 s.SubscriptionSubjects.Any(ss => ss.SubjectId == subjectId))),
-                          ct);
-        }
+        private Task<bool> HasExamEligibilityAsync(int studentUserId, int studentId, int classId, int subjectId, int academicYear, CancellationToken ct)
+            => AcademicSubjectEligibility.HasEligibilityAsync(
+                _context,
+                studentUserId,
+                studentId,
+                classId,
+                subjectId,
+                academicYear,
+                UtcNow,
+                requireLiveClass: false,
+                ct);
 
         private async Task EnsureExamEligibilityAsync(int studentUserId, int studentId, Exam? exam, CancellationToken ct)
         {
@@ -808,103 +789,177 @@ namespace Masarak.Infrastructure.Services
             if (!studentExamId.HasValue)
                 throw new KeyNotFoundException("Student answer not found.");
 
-            var strategy = _context.Database.CreateExecutionStrategy();
-
-            var gradedEvent = await strategy.ExecuteAsync(async () =>
+            ExamFullyGradedEvent? gradedEvent;
+            try
             {
-                _context.ChangeTracker.Clear();
-                await using var tx = await _context.Database.BeginTransactionAsync(ct);
-
-                var attempt = await _context.StudentExams
-                    .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId.Value}")
-                    .FirstOrDefaultAsync(ct);
-
-                if (attempt == null)
-                    throw new KeyNotFoundException("Student exam attempt not found.");
-
-                var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
-                if (exam == null)
-                    throw new KeyNotFoundException("Exam not found.");
-
-                if (exam.TeachingAssignment?.Teacher == null || exam.TeachingAssignment.Teacher.UserId != teacherUserId)
-                    throw new UnauthorizedAccessException();
-
-                if (attempt.Status != StudentExamStatus.Submitted &&
-                    attempt.Status != StudentExamStatus.AutoExpired &&
-                    attempt.Status != StudentExamStatus.Graded)
+                gradedEvent = await SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(_context, async tx =>
                 {
-                    throw new InvalidOperationException("Exam attempt is not in a reviewable state.");
-                }
 
-                var answer = await _context.StudentAnswers
-                    .Include(a => a.Question)
-                    .FirstOrDefaultAsync(a => a.AnswerId == answerId && a.StudentExamId == attempt.StudentExamId, ct);
-
-                if (answer == null)
-                    throw new KeyNotFoundException("Student answer not found.");
-
-                if (answer.Question == null || answer.Question.ExamId != attempt.ExamId)
-                    throw new InvalidOperationException("Answer does not belong to this exam.");
-
-                if (answer.Question.IsAutoGraded)
-                    throw new InvalidOperationException("Auto-graded questions cannot be manually graded.");
-
-                if (!HasNonBlankManualContent(answer))
-                    throw new InvalidOperationException("Cannot manually grade a blank answer.");
-
-                if (request.MarksAwarded < 0 || request.MarksAwarded > answer.Question.Marks)
-                    throw new InvalidOperationException("Marks awarded must be between 0 and the question's max marks.");
-
-                if (answer.GradingStatus == AnswerGradingStatus.ManuallyGraded)
-                {
-                    if (answer.MarksAwarded == request.MarksAwarded)
-                    {
-                        await tx.CommitAsync(ct);
-                        return (ExamFullyGradedEvent?)null;
-                    }
-
-                    throw new InvalidOperationException("Answer has already been graded with a different mark.");
-                }
-
-                if (attempt.Status == StudentExamStatus.Graded)
-                    throw new InvalidOperationException("Exam attempt is already graded.");
-
-                answer.ManualGrade(request.MarksAwarded, request.Feedback);
-
-                var examAnswers = await _context.StudentAnswers
-                    .Where(a => a.StudentExamId == attempt.StudentExamId)
-                    .ToListAsync(ct);
-
-                ExamFullyGradedEvent? eventToPublish = null;
-                if (!examAnswers.Any(a => a.GradingStatus == AnswerGradingStatus.PendingReview && HasNonBlankManualContent(a)))
-                {
-                    var manualScore = examAnswers
-                        .Where(a => a.GradingStatus == AnswerGradingStatus.ManuallyGraded)
-                        .Sum(a => a.MarksAwarded ?? 0);
-
-                    attempt.FinalizeMixedGrading(manualScore);
-
-                    var studentUserId = await _context.Students
-                        .Where(s => s.StudentId == attempt.StudentId)
-                        .Select(s => s.UserId)
+                    var attempt = await _context.StudentExams
+                        .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId.Value}")
                         .FirstOrDefaultAsync(ct);
 
-                    eventToPublish = new ExamFullyGradedEvent(
-                        attempt.StudentExamId,
-                        studentUserId,
-                        exam.TeachingAssignment.SubjectId,
-                        exam.TeachingAssignment.ClassId);
-                }
+                    if (attempt == null)
+                        throw new KeyNotFoundException("Student exam attempt not found.");
 
-                await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+                    var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
+                    if (exam == null)
+                        throw new KeyNotFoundException("Exam not found.");
 
-                return eventToPublish;
-            });
+                    if (exam.TeachingAssignment?.Teacher == null || exam.TeachingAssignment.Teacher.UserId != teacherUserId)
+                        throw new UnauthorizedAccessException();
+
+                    if (attempt.Status != StudentExamStatus.Submitted &&
+                        attempt.Status != StudentExamStatus.AutoExpired &&
+                        attempt.Status != StudentExamStatus.Graded)
+                    {
+                        throw new InvalidOperationException("Exam attempt is not in a reviewable state.");
+                    }
+
+                    var answer = await _context.StudentAnswers
+                        .Include(a => a.Question)
+                        .FirstOrDefaultAsync(a => a.AnswerId == answerId && a.StudentExamId == attempt.StudentExamId, ct);
+
+                    if (answer == null)
+                        throw new KeyNotFoundException("Student answer not found.");
+
+                    if (answer.Question == null || answer.Question.ExamId != attempt.ExamId)
+                        throw new InvalidOperationException("Answer does not belong to this exam.");
+
+                    if (answer.Question.IsAutoGraded)
+                        throw new InvalidOperationException("Auto-graded questions cannot be manually graded.");
+
+                    if (!HasNonBlankManualContent(answer))
+                        throw new InvalidOperationException("Cannot manually grade a blank answer.");
+
+                    if (request.MarksAwarded < 0 || request.MarksAwarded > answer.Question.Marks)
+                        throw new InvalidOperationException("Marks awarded must be between 0 and the question's max marks.");
+
+                    if (answer.GradingStatus == AnswerGradingStatus.ManuallyGraded)
+                    {
+                        if (answer.MarksAwarded == request.MarksAwarded)
+                        {
+                            await tx.CommitAsync(ct);
+                            return (ExamFullyGradedEvent?)null;
+                        }
+
+                        throw new InvalidOperationException("Answer has already been graded with a different mark.");
+                    }
+
+                    if (attempt.Status == StudentExamStatus.Graded)
+                        throw new InvalidOperationException("Exam attempt is already graded.");
+
+                    answer.ManualGrade(request.MarksAwarded, request.Feedback);
+
+                    var examAnswers = await _context.StudentAnswers
+                        .Where(a => a.StudentExamId == attempt.StudentExamId)
+                        .ToListAsync(ct);
+
+                    ExamFullyGradedEvent? eventToPublish = null;
+                    if (!examAnswers.Any(a => a.GradingStatus == AnswerGradingStatus.PendingReview && HasNonBlankManualContent(a)))
+                    {
+                        var manualScore = examAnswers
+                            .Where(a => a.GradingStatus == AnswerGradingStatus.ManuallyGraded)
+                            .Sum(a => a.MarksAwarded ?? 0);
+
+                        attempt.FinalizeMixedGrading(manualScore);
+
+                        var studentUserId = await _context.Students
+                            .Where(s => s.StudentId == attempt.StudentId)
+                            .Select(s => s.UserId)
+                            .FirstOrDefaultAsync(ct);
+
+                        eventToPublish = new ExamFullyGradedEvent(
+                            attempt.StudentExamId,
+                            studentUserId,
+                            exam.TeachingAssignment.SubjectId,
+                            exam.TeachingAssignment.ClassId);
+                    }
+
+                    await _context.SaveChangesAsync(ct);
+                    await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
+
+                    return eventToPublish;
+                }, ct);
+            }
+            catch (IndeterminateCommitException ex)
+            {
+                await RecoverGradeStudentAnswerAsync(teacherUserId, answerId, request, ex, ct);
+                return;
+            }
 
             if (gradedEvent != null)
             {
                 await _publishEndpoint.Publish(gradedEvent, ct);
+            }
+        }
+
+        private async Task RecoverGradeStudentAnswerAsync(
+            int teacherUserId,
+            int answerId,
+            GradeStudentAnswerRequest request,
+            IndeterminateCommitException originalException,
+            CancellationToken ct)
+        {
+            try
+            {
+                await ExecuteInFreshScopeAsync(async (_, freshContext) =>
+                {
+                    var persistedAnswer = await freshContext.StudentAnswers
+                        .AsNoTracking()
+                        .Include(a => a.Question)
+                        .Include(a => a.StudentExam)
+                            .ThenInclude(se => se.Exam)
+                                .ThenInclude(e => e.TeachingAssignment)
+                                    .ThenInclude(ta => ta.Teacher)
+                        .FirstOrDefaultAsync(a => a.AnswerId == answerId, ct);
+
+                    if (persistedAnswer?.StudentExam?.Exam == null ||
+                        persistedAnswer.Question == null ||
+                        persistedAnswer.Question.ExamId != persistedAnswer.StudentExam.ExamId)
+                    {
+                        throw new RetryableAssessmentException(
+                            "The assessment is temporarily busy. Please try again shortly.",
+                            SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                            originalException);
+                    }
+
+                    if (persistedAnswer.StudentExam.Exam.TeachingAssignment?.Teacher == null ||
+                        persistedAnswer.StudentExam.Exam.TeachingAssignment.Teacher.UserId != teacherUserId)
+                    {
+                        throw new UnauthorizedAccessException();
+                    }
+
+                    if (persistedAnswer.GradingStatus == AnswerGradingStatus.ManuallyGraded)
+                    {
+                        if (persistedAnswer.MarksAwarded == request.MarksAwarded)
+                        {
+                            return true;
+                        }
+
+                        throw new InvalidOperationException("Answer has already been graded with a different mark.");
+                    }
+
+                    throw new RetryableAssessmentException(
+                        "The assessment is temporarily busy. Please try again shortly.",
+                        SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                        originalException);
+                }, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (RetryableAssessmentException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (SqlLockTimeoutExecutor.IsTransientReadFailure(ex))
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    ex);
             }
         }
 
@@ -979,34 +1034,42 @@ namespace Masarak.Infrastructure.Services
         {
             var studentId = await GetStudentIdAsync(studentUserId, ct);
 
-            return await ExecuteWithExamLockAsync(examId, async () =>
+            try
             {
-                var exam = await _examRepo.GetByIdWithQuestionsAsync(examId, ct);
-                if (exam == null) throw new InvalidOperationException("Exam unavailable.");
-
-                await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
-
-                var utcNow = UtcNow;
-                var attempt = await _studentExamRepo.GetByStudentAndExamAsync(studentId, examId, ct);
-                if (attempt != null)
+                return await ExecuteWithExamLockAsync(examId, async () =>
                 {
-                    if (attempt.Status != StudentExamStatus.InProgress)
-                        throw new InvalidOperationException("You have already submitted this exam.");
+                    var exam = await _examRepo.GetByIdWithQuestionsAsync(examId, ct);
+                    if (exam == null) throw new InvalidOperationException("Exam unavailable.");
 
-                    if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
-                        throw new InvalidOperationException("Exam time expired.");
-                }
-                else
-                {
-                    if (!exam.IsPublishedAndOpen(utcNow))
-                        throw new InvalidOperationException("Exam is not open.");
+                    await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
 
-                    attempt = StudentExam.Begin(examId, studentId, exam.DurationMins, utcNow, exam.EndTime);
-                    await _studentExamRepo.AddAsync(attempt, ct);
-                }
+                    var utcNow = UtcNow;
+                    var attempt = await _studentExamRepo.GetByStudentAndExamAsync(studentId, examId, ct);
+                    if (attempt != null)
+                    {
+                        if (attempt.Status != StudentExamStatus.InProgress)
+                            throw new InvalidOperationException("You have already submitted this exam.");
 
-                return MapToExamAttemptDto(attempt, exam, utcNow);
-            }, ct);
+                        if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
+                            throw new InvalidOperationException("Exam time expired.");
+                    }
+                    else
+                    {
+                        if (!exam.IsPublishedAndOpen(utcNow))
+                            throw new InvalidOperationException("Exam is not open.");
+
+                        attempt = StudentExam.Begin(examId, studentId, exam.DurationMins, utcNow, exam.EndTime);
+                        await _studentExamRepo.AddAsync(attempt, ct);
+                    }
+
+                    return MapToExamAttemptDto(attempt, exam, utcNow);
+                }, ct);
+            }
+            catch (Exception ex) when (ex is IndeterminateCommitException ||
+                                       SqlLockTimeoutExecutor.IsUniqueIndexViolation(ex, "UX_student_exams_Exam_Student"))
+            {
+                return await RecoverStartExamAttemptAsync(studentUserId, examId, ex, ct);
+            }
         }
 
         public async Task<ExamAttemptDto> GetExamAttemptAsync(int studentUserId, int examId, CancellationToken ct = default)
@@ -1037,86 +1100,94 @@ namespace Masarak.Infrastructure.Services
             }
 
             var studentId = await GetStudentIdAsync(studentUserId, ct);
-            var strategy = _context.Database.CreateExecutionStrategy();
+            int? capturedExamId = null;
 
-            return await strategy.ExecuteAsync(async () =>
+            try
             {
-                _context.ChangeTracker.Clear();
-                await using var tx = await _context.Database.BeginTransactionAsync(ct);
-
-                var attempt = await _context.StudentExams
-                    .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
-                    .FirstOrDefaultAsync(ct);
-
-                if (attempt == null || attempt.StudentId != studentId)
-                    throw new UnauthorizedAccessException();
-
-                var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
-                await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
-
-                if (attempt.Status != StudentExamStatus.InProgress)
-                    throw new InvalidOperationException("Exam attempt is already submitted or closed.");
-
-                var utcNow = UtcNow;
-                if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
-                    throw new InvalidOperationException("Exam is closed or expired.");
-
-                var question = exam?.Questions.FirstOrDefault(q => q.QuestionId == request.QuestionId);
-                if (question == null)
-                    throw new ArgumentException("Question does not belong to this exam.", nameof(request));
-
-                var hasSelectedOption = !string.IsNullOrWhiteSpace(request.SelectedOptionId);
-                var hasAnswerText = !string.IsNullOrWhiteSpace(request.AnswerText);
-
-                if (question.Options.Count > 0)
+                return await SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(_context, async tx =>
                 {
-                    if (hasAnswerText)
-                        throw new ArgumentException("AnswerText is not valid for choice questions.", nameof(request));
 
-                    if (hasSelectedOption && !question.Options.Any(o => string.Equals(o.Label.ToString(), request.SelectedOptionId, StringComparison.OrdinalIgnoreCase)))
-                        throw new ArgumentException("Selected option does not belong to this question.", nameof(request));
-                }
-                else if (hasSelectedOption)
-                {
-                    throw new ArgumentException("SelectedOptionId is not valid for this question type.", nameof(request));
-                }
+                    var attempt = await _context.StudentExams
+                        .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
+                        .FirstOrDefaultAsync(ct);
 
-                var answer = await _context.StudentAnswers
-                    .FirstOrDefaultAsync(a => a.StudentExamId == studentExamId && a.QuestionId == request.QuestionId, ct);
+                    if (attempt == null || attempt.StudentId != studentId)
+                        throw new UnauthorizedAccessException();
 
-                var currentRevision = answer?.Revision ?? 0L;
-                if (currentRevision != expectedRevision)
-                    throw new DbUpdateConcurrencyException("Stale revision.");
+                    capturedExamId = attempt.ExamId;
 
-                if (currentRevision == long.MaxValue)
-                    throw new InvalidOperationException("Answer revision limit reached.");
+                    var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
+                    await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
 
-                if (answer == null)
-                {
-                    answer = new StudentAnswer
+                    if (attempt.Status != StudentExamStatus.InProgress)
+                        throw new InvalidOperationException("Exam attempt is already submitted or closed.");
+
+                    var utcNow = UtcNow;
+                    if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
+                        throw new InvalidOperationException("Exam is closed or expired.");
+
+                    var question = exam?.Questions.FirstOrDefault(q => q.QuestionId == request.QuestionId);
+                    if (question == null)
+                        throw new ArgumentException("Question does not belong to this exam.", nameof(request));
+
+                    var hasSelectedOption = !string.IsNullOrWhiteSpace(request.SelectedOptionId);
+                    var hasAnswerText = !string.IsNullOrWhiteSpace(request.AnswerText);
+
+                    if (question.Options.Count > 0)
                     {
-                        StudentExamId = studentExamId,
-                        QuestionId = request.QuestionId,
-                        Revision = 1L
-                    };
-                    _context.StudentAnswers.Add(answer);
-                }
-                else
-                {
-                    answer.Revision = checked(currentRevision + 1L);
-                }
+                        if (hasAnswerText)
+                            throw new ArgumentException("AnswerText is not valid for choice questions.", nameof(request));
 
-                answer.AnswerText = request.AnswerText;
-                answer.SelectedOptionId = request.SelectedOptionId;
+                        if (hasSelectedOption && !question.Options.Any(o => string.Equals(o.Label.ToString(), request.SelectedOptionId, StringComparison.OrdinalIgnoreCase)))
+                            throw new ArgumentException("Selected option does not belong to this question.", nameof(request));
+                    }
+                    else if (hasSelectedOption)
+                    {
+                        throw new ArgumentException("SelectedOptionId is not valid for this question type.", nameof(request));
+                    }
 
-                await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+                    var answer = await _context.StudentAnswers
+                        .FirstOrDefaultAsync(a => a.StudentExamId == studentExamId && a.QuestionId == request.QuestionId, ct);
 
-                return new SaveAnswerResultDto(
-                    answer.QuestionId,
-                    answer.Revision.ToString(CultureInfo.InvariantCulture),
-                    utcNow);
-            });
+                    var currentRevision = answer?.Revision ?? 0L;
+                    if (currentRevision != expectedRevision)
+                        throw new AnswerRevisionConflictException();
+
+                    if (currentRevision == long.MaxValue)
+                        throw new InvalidOperationException("Answer revision limit reached.");
+
+                    if (answer == null)
+                    {
+                        answer = new StudentAnswer
+                        {
+                            StudentExamId = studentExamId,
+                            QuestionId = request.QuestionId,
+                            Revision = 1L
+                        };
+                        _context.StudentAnswers.Add(answer);
+                    }
+                    else
+                    {
+                        answer.Revision = checked(currentRevision + 1L);
+                    }
+
+                    answer.AnswerText = request.AnswerText;
+                    answer.SelectedOptionId = request.SelectedOptionId;
+
+                    await _context.SaveChangesAsync(ct);
+                    await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
+
+                    return new SaveAnswerResultDto(
+                        answer.QuestionId,
+                        answer.Revision.ToString(CultureInfo.InvariantCulture),
+                        utcNow);
+                }, ct);
+            }
+            catch (Exception ex) when (ex is IndeterminateCommitException ||
+                                       SqlLockTimeoutExecutor.IsUniqueIndexViolation(ex, "UX_student_answers_Exam_Question"))
+            {
+                return await RecoverSaveAnswerAsync(studentUserId, studentExamId, capturedExamId, request, expectedRevision, ex, ct);
+            }
         }
 
         private static ExamAttemptDto MapToExamAttemptDto(StudentExam attempt, Exam exam, DateTime utcNow)
@@ -1149,135 +1220,371 @@ namespace Masarak.Infrastructure.Services
         public async Task<ExamResultDto> SubmitExamAsync(int studentUserId, int studentExamId, CancellationToken ct = default)
         {
             var studentId = await GetStudentIdAsync(studentUserId, ct);
-            var strategy = _context.Database.CreateExecutionStrategy();
+            (ExamResultDto result, ExamFullyGradedEvent? gradedEvent) outcome;
 
-            var (result, gradedEvent) = await strategy.ExecuteAsync(async () =>
+            try
             {
-                _context.ChangeTracker.Clear();
-                await using var tx = await _context.Database.BeginTransactionAsync(ct);
-
-                var attempt = await _context.StudentExams
-                    .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
-                    .FirstOrDefaultAsync(ct);
-
-                if (attempt == null || attempt.StudentId != studentId)
-                    throw new UnauthorizedAccessException();
-
-                var utcNow = UtcNow;
-                var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
-                await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
-
-                var answers = await _context.StudentAnswers
-                    .Include(a => a.Question)
-                    .Where(a => a.StudentExamId == studentExamId)
-                    .ToListAsync(ct);
-                attempt.StudentAnswers = answers;
-
-                if (attempt.Status != StudentExamStatus.InProgress)
+                outcome = await SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(_context, async tx =>
                 {
-                    await tx.CommitAsync(ct);
-                    return (MapToExamResultDto(attempt, exam!, utcNow), (ExamFullyGradedEvent?)null);
-                }
 
-                if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
-                    throw new InvalidOperationException("Exam is closed or expired.");
+                    var attempt = await _context.StudentExams
+                        .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
+                        .FirstOrDefaultAsync(ct);
 
-                attempt.MarkSubmitted(utcNow);
-                var needsManualGrading = ScoreAndFinalizeAttempt(attempt, exam!, answers);
-                if (needsManualGrading)
+                    if (attempt == null || attempt.StudentId != studentId)
+                        throw new UnauthorizedAccessException();
+
+                    var utcNow = UtcNow;
+                    var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
+                    await EnsureExamEligibilityAsync(studentUserId, studentId, exam, ct);
+
+                    var answers = await _context.StudentAnswers
+                        .Include(a => a.Question)
+                        .Where(a => a.StudentExamId == studentExamId)
+                        .ToListAsync(ct);
+                    attempt.StudentAnswers = answers;
+
+                    if (attempt.Status != StudentExamStatus.InProgress)
+                    {
+                        await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
+                        return (MapToExamResultDto(attempt, exam!, utcNow), (ExamFullyGradedEvent?)null);
+                    }
+
+                    if (!_timerEnforcer.IsWithinTimeWindow(attempt, utcNow))
+                        throw new InvalidOperationException("Exam is closed or expired.");
+
+                    attempt.MarkSubmitted(utcNow);
+                    var needsManualGrading = ScoreAndFinalizeAttempt(attempt, exam!, answers);
+                    if (needsManualGrading)
+                    {
+                        attempt.Status = StudentExamStatus.Submitted;
+                    }
+
+                    await _context.SaveChangesAsync(ct);
+                    await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
+
+                    ExamFullyGradedEvent? eventToPublish = !needsManualGrading
+                        ? new ExamFullyGradedEvent(
+                            attempt.StudentExamId,
+                            studentUserId,
+                            exam!.TeachingAssignment.SubjectId,
+                            exam.TeachingAssignment.ClassId)
+                        : null;
+
+                    return (MapToExamResultDto(attempt, exam!, utcNow), eventToPublish);
+                }, ct);
+            }
+            catch (IndeterminateCommitException ex)
+            {
+                return await RecoverSubmitExamAsync(studentUserId, studentExamId, ex, ct);
+            }
+
+            if (outcome.gradedEvent != null)
+            {
+                await _publishEndpoint.Publish(outcome.gradedEvent, ct);
+            }
+
+            return outcome.result;
+        }
+
+        private async Task<T> ExecuteInFreshScopeAsync<T>(
+            Func<IAssessmentService, Context, Task<T>> action,
+            CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (_scopeFactory == null)
+            {
+                throw new RetryableAssessmentException(
+                    "Unable to verify committed assessment state in a fresh scope. Please retry.",
+                    2);
+            }
+
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var freshService = scope.ServiceProvider.GetRequiredService<IAssessmentService>();
+            var freshContext = scope.ServiceProvider.GetRequiredService<Context>();
+            return await action(freshService, freshContext);
+        }
+
+        private async Task<ExamAttemptDto> RecoverStartExamAttemptAsync(
+            int studentUserId,
+            int examId,
+            Exception originalException,
+            CancellationToken ct)
+        {
+            try
+            {
+                return await ExecuteInFreshScopeAsync(async (freshService, _) =>
                 {
-                    attempt.Status = StudentExamStatus.Submitted;
-                }
+                    return await freshService.GetExamAttemptAsync(studentUserId, examId, ct);
+                }, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (KeyNotFoundException)
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    originalException);
+            }
+            catch (Exception ex) when (SqlLockTimeoutExecutor.IsTransientReadFailure(ex))
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    ex);
+            }
+        }
 
-                await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+        private async Task<SaveAnswerResultDto> RecoverSaveAnswerAsync(
+            int studentUserId,
+            int studentExamId,
+            int? capturedExamId,
+            SaveAnswerRequest request,
+            long expectedRevision,
+            Exception originalException,
+            CancellationToken ct)
+        {
+            try
+            {
+                return await ExecuteInFreshScopeAsync(async (freshService, freshContext) =>
+                {
+                    var examId = capturedExamId ?? await freshContext.StudentExams
+                        .AsNoTracking()
+                        .Where(se => se.StudentExamId == studentExamId)
+                        .Select(se => (int?)se.ExamId)
+                        .FirstOrDefaultAsync(ct);
 
-                ExamFullyGradedEvent? eventToPublish = !needsManualGrading
-                    ? new ExamFullyGradedEvent(
+                    if (!examId.HasValue)
+                        throw new UnauthorizedAccessException();
+
+                    var freshAttempt = await freshService.GetExamAttemptAsync(studentUserId, examId.Value, ct);
+                    if (freshAttempt.StudentExamId != studentExamId)
+                        throw new UnauthorizedAccessException();
+
+                    var persistedAnswer = freshAttempt.SavedAnswers
+                        .FirstOrDefault(a => a.QuestionId == request.QuestionId);
+
+                    var persistedRevision = 0L;
+                    if (persistedAnswer != null &&
+                        !long.TryParse(persistedAnswer.Revision, NumberStyles.None, CultureInfo.InvariantCulture, out persistedRevision))
+                    {
+                        persistedRevision = 0L;
+                    }
+
+                    if (persistedRevision <= expectedRevision)
+                    {
+                        throw new RetryableAssessmentException(
+                            "The assessment is temporarily busy. Please try again shortly.",
+                            SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                            originalException);
+                    }
+
+                    var matchesRequest = persistedAnswer != null &&
+                        persistedRevision == expectedRevision + 1L &&
+                        string.Equals(NormalizeScalarAnswer(persistedAnswer.AnswerText), NormalizeScalarAnswer(request.AnswerText), StringComparison.Ordinal) &&
+                        string.Equals(NormalizeScalarAnswer(persistedAnswer.SelectedOptionId), NormalizeScalarAnswer(request.SelectedOptionId), StringComparison.Ordinal);
+
+                    if (!matchesRequest)
+                    {
+                        throw new AnswerRevisionConflictException();
+                    }
+
+                    return new SaveAnswerResultDto(
+                        request.QuestionId,
+                        persistedRevision.ToString(CultureInfo.InvariantCulture),
+                        freshAttempt.ServerNowUtc ?? UtcNow);
+                }, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (RetryableAssessmentException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (SqlLockTimeoutExecutor.IsTransientReadFailure(ex))
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    ex);
+            }
+        }
+
+        private async Task<ExamResultDto> RecoverSubmitExamAsync(
+            int studentUserId,
+            int studentExamId,
+            IndeterminateCommitException originalException,
+            CancellationToken ct)
+        {
+            try
+            {
+                return await ExecuteInFreshScopeAsync(async (freshService, _) =>
+                {
+                    var receipt = await freshService.GetStudentExamResultAsync(studentUserId, studentExamId, ct);
+                    if (receipt.Status == StudentExamStatus.InProgress)
+                    {
+                        throw new RetryableAssessmentException(
+                            "The assessment is temporarily busy. Please try again shortly.",
+                            SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                            originalException);
+                    }
+
+                    return receipt;
+                }, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (RetryableAssessmentException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (SqlLockTimeoutExecutor.IsTransientReadFailure(ex))
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    ex);
+            }
+        }
+
+        private static string? NormalizeScalarAnswer(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : value;
+
+        public async Task ExpireExamAttemptAsync(int studentExamId, CancellationToken ct = default)
+        {
+            ExamFullyGradedEvent? gradedEvent;
+            try
+            {
+                gradedEvent = await SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(_context, async tx =>
+                {
+
+                    var attempt = await _context.StudentExams
+                        .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
+                        .FirstOrDefaultAsync(ct);
+
+                    if (attempt == null || attempt.Status != StudentExamStatus.InProgress)
+                    {
+                        await tx.CommitAsync(ct);
+                        return (ExamFullyGradedEvent?)null;
+                    }
+
+                    var utcNow = UtcNow;
+                    if (attempt.ExpiresAt > utcNow)
+                    {
+                        await tx.CommitAsync(ct);
+                        return (ExamFullyGradedEvent?)null;
+                    }
+
+                    var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
+                    if (exam == null)
+                    {
+                        await tx.CommitAsync(ct);
+                        return (ExamFullyGradedEvent?)null;
+                    }
+
+                    var answers = await _context.StudentAnswers
+                        .Include(a => a.Question)
+                        .Where(a => a.StudentExamId == studentExamId)
+                        .ToListAsync(ct);
+                    attempt.StudentAnswers = answers;
+
+                    attempt.Status = StudentExamStatus.AutoExpired;
+                    attempt.SubmittedAt = attempt.ExpiresAt;
+
+                    var needsManualGrading = ScoreAndFinalizeAttempt(attempt, exam, answers);
+
+                    await _context.SaveChangesAsync(ct);
+                    await SqlLockTimeoutExecutor.CommitTransactionAsync(tx, ct);
+
+                    if (needsManualGrading)
+                    {
+                        return (ExamFullyGradedEvent?)null;
+                    }
+
+                    var studentUserId = await _context.Students
+                        .Where(s => s.StudentId == attempt.StudentId)
+                        .Select(s => s.UserId)
+                        .FirstOrDefaultAsync(ct);
+
+                    return new ExamFullyGradedEvent(
                         attempt.StudentExamId,
                         studentUserId,
-                        exam!.TeachingAssignment.SubjectId,
-                        exam.TeachingAssignment.ClassId)
-                    : null;
-
-                return (MapToExamResultDto(attempt, exam!, utcNow), eventToPublish);
-            });
+                        exam.TeachingAssignment.SubjectId,
+                        exam.TeachingAssignment.ClassId);
+                }, ct);
+            }
+            catch (IndeterminateCommitException ex)
+            {
+                await RecoverExpireExamAttemptAsync(studentExamId, ex, ct);
+                return;
+            }
 
             if (gradedEvent != null)
             {
                 await _publishEndpoint.Publish(gradedEvent, ct);
             }
-
-            return result;
         }
 
-        public async Task ExpireExamAttemptAsync(int studentExamId, CancellationToken ct = default)
+        private async Task RecoverExpireExamAttemptAsync(
+            int studentExamId,
+            IndeterminateCommitException originalException,
+            CancellationToken ct)
         {
-            var strategy = _context.Database.CreateExecutionStrategy();
-
-            var gradedEvent = await strategy.ExecuteAsync(async () =>
+            try
             {
-                _context.ChangeTracker.Clear();
-                await using var tx = await _context.Database.BeginTransactionAsync(ct);
-
-                var attempt = await _context.StudentExams
-                    .FromSqlInterpolated($"SELECT * FROM [student_exams] WITH (UPDLOCK, ROWLOCK) WHERE [StudentExamId] = {studentExamId}")
-                    .FirstOrDefaultAsync(ct);
-
-                if (attempt == null || attempt.Status != StudentExamStatus.InProgress)
+                await ExecuteInFreshScopeAsync(async (_, freshContext) =>
                 {
-                    await tx.CommitAsync(ct);
-                    return (ExamFullyGradedEvent?)null;
-                }
+                    var freshAttempt = await freshContext.StudentExams
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(se => se.StudentExamId == studentExamId, ct);
 
-                var utcNow = UtcNow;
-                if (attempt.ExpiresAt > utcNow)
-                {
-                    await tx.CommitAsync(ct);
-                    return (ExamFullyGradedEvent?)null;
-                }
+                    if (freshAttempt == null || freshAttempt.Status == StudentExamStatus.InProgress)
+                    {
+                        throw new RetryableAssessmentException(
+                            "The assessment is temporarily busy. Please try again shortly.",
+                            SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                            originalException);
+                    }
 
-                var exam = await _examRepo.GetByIdWithQuestionsAsync(attempt.ExamId, ct);
-                if (exam == null)
-                {
-                    await tx.CommitAsync(ct);
-                    return (ExamFullyGradedEvent?)null;
-                }
+                    var isTerminal = freshAttempt.Status == StudentExamStatus.AutoExpired ||
+                                     freshAttempt.Status == StudentExamStatus.Submitted ||
+                                     freshAttempt.Status == StudentExamStatus.Graded;
 
-                var answers = await _context.StudentAnswers
-                    .Include(a => a.Question)
-                    .Where(a => a.StudentExamId == studentExamId)
-                    .ToListAsync(ct);
-                attempt.StudentAnswers = answers;
+                    if (isTerminal &&
+                        freshAttempt.SubmittedAt.HasValue &&
+                        freshAttempt.SubmittedAt.Value <= freshAttempt.ExpiresAt)
+                    {
+                        return true;
+                    }
 
-                attempt.Status = StudentExamStatus.AutoExpired;
-                attempt.SubmittedAt = attempt.ExpiresAt;
-
-                var needsManualGrading = ScoreAndFinalizeAttempt(attempt, exam, answers);
-
-                await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
-
-                if (needsManualGrading)
-                {
-                    return (ExamFullyGradedEvent?)null;
-                }
-
-                var studentUserId = await _context.Students
-                    .Where(s => s.StudentId == attempt.StudentId)
-                    .Select(s => s.UserId)
-                    .FirstOrDefaultAsync(ct);
-
-                return new ExamFullyGradedEvent(
-                    attempt.StudentExamId,
-                    studentUserId,
-                    exam.TeachingAssignment.SubjectId,
-                    exam.TeachingAssignment.ClassId);
-            });
-
-            if (gradedEvent != null)
+                    throw new RetryableAssessmentException(
+                        "The assessment is temporarily busy. Please try again shortly.",
+                        SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                        originalException);
+                }, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                await _publishEndpoint.Publish(gradedEvent, ct);
+                throw;
+            }
+            catch (RetryableAssessmentException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (SqlLockTimeoutExecutor.IsTransientReadFailure(ex))
+            {
+                throw new RetryableAssessmentException(
+                    "The assessment is temporarily busy. Please try again shortly.",
+                    SqlLockTimeoutExecutor.DefaultRetryAfterSeconds,
+                    ex);
             }
         }
 

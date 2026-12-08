@@ -51,9 +51,7 @@ namespace Masarak.API.Controllers
             var avgPerformance = await _context.StudentExams
                 .Where(se => taIds.Contains(se.Exam.AssignmentId)
                     && se.FinalScore.HasValue && se.Exam.TotalMarks > 0)
-                .Select(se => (se.FinalScore!.Value / se.Exam.TotalMarks) * 100m)
-                .DefaultIfEmpty(0m)
-                .AverageAsync(ct);
+                .AverageAsync(se => (se.FinalScore / se.Exam.TotalMarks) * 100m, ct) ?? 0m;
 
 
             return Ok(new TeacherDashboardStatsDto

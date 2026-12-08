@@ -345,7 +345,7 @@ namespace Masarak.Tests.IntegrationTests.Security
             var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 service.GetStudentSessionByIdAsync(unenrolledStudentId, sessionId));
 
-            Assert.Contains("Forbidden: Student is not enrolled", ex.Message);
+            Assert.Equal("Forbidden: Student is not eligible for this session.", ex.Message);
         }
 
         [Fact]
@@ -366,7 +366,7 @@ namespace Masarak.Tests.IntegrationTests.Security
             var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 service.GetStudentSessionByIdAsync(enrolledStudentId, sessionId));
 
-            Assert.Contains("Forbidden: Student is not enrolled", ex.Message);
+            Assert.Equal("Forbidden: Student is not eligible for this session.", ex.Message);
         }
 
         [Fact]
@@ -471,7 +471,7 @@ namespace Masarak.Tests.IntegrationTests.Security
             var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 controller.GetSession(sessionId, CancellationToken.None));
 
-            Assert.Contains("Forbidden: Student is not enrolled", ex.Message);
+            Assert.Equal("Forbidden: Student is not eligible for this session.", ex.Message);
         }
 
         [Fact]
@@ -937,7 +937,7 @@ namespace Masarak.Tests.IntegrationTests.Security
             var service = CreateSessionService(db);
             var srvEx = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 service.GetStudentSessionByIdAsync(testStudentUserId, sessionId));
-            Assert.Contains("Forbidden: Student is not enrolled in the academic class", srvEx.Message);
+            Assert.Equal("Forbidden: Student is not eligible for this session.", srvEx.Message);
         }
 
         [Fact]
@@ -1908,6 +1908,78 @@ namespace Masarak.Tests.IntegrationTests.Security
 
             // Room cleanly logically closes and physically disposes
             Assert.Equal(0, LiveSessionHub.GetActiveRoomCountForTesting());
+        }
+
+        [Fact]
+        public async Task Student_ActivePerSubjectEmptySubscription_DeniedByHubAndSessionService()
+        {
+            using var db = CreateInMemoryDb(out var sessionId, out _, out _, out var enrolledStudentUserId, out _);
+
+            // Replace student's FullCurriculum subscription with an active PerSubject subscription that has NO SubscriptionSubjects
+            var existingSub = await db.Subscriptions.FirstAsync(s => s.UserId == enrolledStudentUserId);
+            db.Subscriptions.Remove(existingSub);
+
+            var perSubjectPlan = new Plan
+            {
+                PlanId = 99,
+                Name = "Per-Subject Empty",
+                Type = PlanType.PerSubject,
+                HasLiveClass = true,
+                PriceMonthly = 20,
+                IsActive = true
+            };
+            db.Plans.Add(perSubjectPlan);
+            db.Subscriptions.Add(new Subscription
+            {
+                SubscriptionId = 99,
+                UserId = enrolledStudentUserId,
+                PlanId = perSubjectPlan.PlanId,
+                Status = SubscriptionStatus.Active,
+                StartDate = DateTime.UtcNow.AddDays(-5),
+                EndDate = DateTime.UtcNow.AddDays(25)
+            });
+            await db.SaveChangesAsync();
+
+            var hub = CreateConfiguredHub(db, enrolledStudentUserId, AppRoles.Student, connectionId: "conn-empty-persubject");
+            var hubEx = await Assert.ThrowsAsync<HubException>(() => hub.JoinSession(sessionId));
+            Assert.Equal("Forbidden: You are not enrolled in this session or lack an active subscription.", hubEx.Message);
+
+            var sessionService = new SessionService(
+                new SessionRepository(db),
+                new TeachingAssignmentRepository(db),
+                new StudentClassRepository(db),
+                new ScheduleConflictChecker(),
+                db);
+
+            var svcEx = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                sessionService.GetStudentSessionByIdAsync(enrolledStudentUserId, sessionId));
+            Assert.Equal("Forbidden: Student is not eligible for this session.", svcEx.Message);
+        }
+
+        [Fact]
+        public async Task Student_WrongAssignmentAcademicYear_DeniedByHubAndSessionService()
+        {
+            using var db = CreateInMemoryDb(out var sessionId, out _, out _, out var enrolledStudentUserId, out _);
+
+            // Move student's StudentClass placement to a different academic year (2025 != TeachingAssignment.AcademicYear 2026)
+            var studentClass = await db.StudentClasses.FirstAsync();
+            studentClass.AcademicYear = 2025;
+            await db.SaveChangesAsync();
+
+            var hub = CreateConfiguredHub(db, enrolledStudentUserId, AppRoles.Student, connectionId: "conn-wrong-year");
+            var hubEx = await Assert.ThrowsAsync<HubException>(() => hub.JoinSession(sessionId));
+            Assert.Equal("Forbidden: You are not enrolled in this session or lack an active subscription.", hubEx.Message);
+
+            var sessionService = new SessionService(
+                new SessionRepository(db),
+                new TeachingAssignmentRepository(db),
+                new StudentClassRepository(db),
+                new ScheduleConflictChecker(),
+                db);
+
+            var svcEx = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                sessionService.GetStudentSessionByIdAsync(enrolledStudentUserId, sessionId));
+            Assert.Equal("Forbidden: Student is not eligible for this session.", svcEx.Message);
         }
     }
 }

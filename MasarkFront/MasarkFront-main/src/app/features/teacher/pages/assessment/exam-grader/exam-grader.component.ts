@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TeacherAssessmentService } from '../../../services/teacher-assessment.service';
 import { ExamGradingReview, PendingAnswer } from '../../../models/teacher-assessment.model';
 
@@ -56,10 +57,12 @@ export class ExamGraderComponent implements OnInit {
           this.isLoading.set(false);
           this.setFormForCurrentAnswer();
         },
-        error: (err) => {
-          this.errorMessage.set('فشل في تحميل بيانات التصحيح.');
+        error: (err: unknown) => {
+          const status = err instanceof HttpErrorResponse ? err.status : undefined;
+          this.errorMessage.set(status === 403
+            ? 'ليس لديك صلاحية لعرض هذه المحاولة.'
+            : status === 404 ? 'محاولة الاختبار غير موجودة.' : 'فشل في تحميل بيانات التصحيح.');
           this.isLoading.set(false);
-          console.error(err);
         }
       });
   }

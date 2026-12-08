@@ -12,6 +12,8 @@ namespace Masarak.Infrastructure.Messaging
     /// </summary>
     internal static class PerformanceRecalculator
     {
+        private const int ProjectionLockTimeoutMs = 10_000;
+
         internal static string NormalizeAcademicYear(string? academicYear)
         {
             if (string.IsNullOrWhiteSpace(academicYear))
@@ -42,8 +44,50 @@ namespace Masarak.Infrastructure.Messaging
             IStudentPerformanceRepository performanceRepo,
             int studentUserId, int subjectId, int classId, string academicYear, CancellationToken ct)
         {
-            var student = await context.Students.FirstOrDefaultAsync(s => s.UserId == studentUserId, ct);
-            if (student == null) return;
+            if (context.Database.IsSqlServer())
+            {
+                await Persistence.SqlLockTimeoutExecutor.ExecuteWithBoundedLockTimeoutAsync(
+                    context,
+                    async tx =>
+                    {
+                        var student = await context.Students
+                            .FromSqlInterpolated(
+                                $"SELECT * FROM students WITH (UPDLOCK, ROWLOCK) WHERE UserId = {studentUserId}")
+                            .FirstOrDefaultAsync(ct);
+
+                        if (student == null || student.UserId != studentUserId)
+                        {
+                            await tx.RollbackAsync(ct);
+                            return true;
+                        }
+
+                        await RecalculateCoreAsync(
+                            context, performanceRepo, student, subjectId, classId, academicYear, ct);
+                        await tx.CommitAsync(ct);
+                        return true;
+                    },
+                    ct,
+                    lockTimeoutMs: ProjectionLockTimeoutMs);
+                return;
+            }
+
+            var nonSqlStudent = await context.Students
+                .FirstOrDefaultAsync(s => s.UserId == studentUserId, ct);
+            if (nonSqlStudent == null) return;
+
+            await RecalculateCoreAsync(
+                context, performanceRepo, nonSqlStudent, subjectId, classId, academicYear, ct);
+        }
+
+        private static async Task RecalculateCoreAsync(
+            Persistence.Context context,
+            IStudentPerformanceRepository performanceRepo,
+            Student student,
+            int subjectId,
+            int classId,
+            string academicYear,
+            CancellationToken ct)
+        {
 
             var normalizedYear = NormalizeAcademicYear(academicYear);
             var hasTargetYear = int.TryParse(normalizedYear, out var targetYear);

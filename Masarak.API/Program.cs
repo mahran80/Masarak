@@ -3,6 +3,7 @@ using Masarak.API.Extensions;
 using Masarak.Infrastructure.Persistence;
 using Masarak.Infrastructure.Persistence.Seeders;
 using Masarak.Application.Interfaces;
+using Masarak.Application.Exceptions;
 using Masarak.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using MassTransit;
@@ -60,6 +61,11 @@ builder.Services.AddMassTransit(x =>
 
     x.UsingInMemory((context, cfg) =>
     {
+        cfg.UseMessageRetry(retry =>
+        {
+            retry.Handle<RetryableAssessmentException>();
+            retry.Intervals(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4));
+        });
         cfg.ConfigureEndpoints(context);
     });
 });

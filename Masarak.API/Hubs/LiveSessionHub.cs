@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Masarak.Domain.Constants;
 using Masarak.Domain.Enums;
 using Masarak.Infrastructure.Persistence;
+using Masarak.Infrastructure.Services;
 
 namespace Masarak.API.Hubs
 {
@@ -439,42 +440,29 @@ namespace Masarak.API.Hubs
 
         private async Task<bool> IsStudentAuthorizedForSessionAsync(int sessionId, int userId)
         {
-            var student = await _db.Students.FirstOrDefaultAsync(st => st.UserId == userId);
+            var student = await _db.Students
+                .AsNoTracking()
+                .FirstOrDefaultAsync(st => st.UserId == userId);
             if (student == null) return false;
 
             var session = await _db.Sessions
+                .AsNoTracking()
                 .Include(s => s.TeachingAssignment)
                 .FirstOrDefaultAsync(s => s.SessionId == sessionId);
             if (session == null || session.TeachingAssignment == null) return false;
 
-            var subjectId = session.TeachingAssignment.SubjectId;
+            var ta = session.TeachingAssignment;
+            if (session.ClassId != ta.ClassId) return false;
 
-            // 1. Mandatory Academic Assignment to specific class section
-            var studentClass = await _db.StudentClasses
-                .Include(sc => sc.StudentClassSubjects)
-                .FirstOrDefaultAsync(sc => sc.StudentId == student.StudentId && sc.ClassId == session.ClassId && sc.IsActive);
-            if (studentClass == null) return false;
-
-            // 2. Hybrid Per-Subject check
-            if (studentClass.EnrollmentType == EnrollmentType.PerSubject)
-            {
-                var isSubjectEnrolled = studentClass.StudentClassSubjects.Any(scs => scs.SubjectId == subjectId);
-                if (!isSubjectEnrolled) return false;
-            }
-
-            // 3. Mandatory Financial Entitlement: ANY active, qualifying subscription covering subject
-            var now = DateTime.UtcNow;
-            return await _db.Subscriptions
-                .AnyAsync(s => s.UserId == userId &&
-                               s.Status == SubscriptionStatus.Active &&
-                               s.StartDate <= now &&
-                               s.EndDate >= now &&
-                               s.Plan.IsActive &&
-                               s.Plan.HasLiveClass &&
-                               (s.Plan.Type == PlanType.FullCurriculum ||
-                                s.Plan.Type == PlanType.Monthly ||
-                                (s.Plan.Type == PlanType.PerSubject &&
-                                 (!s.SubscriptionSubjects.Any() || s.SubscriptionSubjects.Any(ss => ss.SubjectId == subjectId)))));
+            return await AcademicSubjectEligibility.HasEligibilityAsync(
+                _db,
+                userId,
+                student.StudentId,
+                ta.ClassId,
+                ta.SubjectId,
+                ta.AcademicYear,
+                DateTime.UtcNow,
+                requireLiveClass: true);
         }
     }
 }

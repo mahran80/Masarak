@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Masarak.API.Policies;
 using Masarak.Application.DTOs;
+using Masarak.Application.Exceptions;
 using Masarak.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -95,6 +96,10 @@ namespace Masarak.API.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (AnswerRevisionConflictException)
+            {
+                return Conflict(new { message = "Answer revision conflict. Please refresh and try again." });
             }
             catch (DbUpdateConcurrencyException)
             {

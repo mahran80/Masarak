@@ -306,7 +306,7 @@
                   </svg>
                   خريطة الأسئلة
                 </h3>
-                <span class="text-xs font-black tracking-wide text-sky-700 bg-sky-100 px-3 py-1.5 rounded-full shadow-inner">
+                <span role="status" aria-label="عدد الأسئلة المجاب عنها" class="text-xs font-black tracking-wide text-sky-700 bg-sky-100 px-3 py-1.5 rounded-full shadow-inner">
                   {{ store.answeredQuestionsCount() }} / {{ store.totalQuestions() }}
                 </span>
               </div>
@@ -324,13 +324,13 @@
                     [class.shadow-sky-500/30]="i === store.currentQuestionIndex()"
                     [class.bg-white]="i !== store.currentQuestionIndex()"
                     [class.ring-1]="i !== store.currentQuestionIndex()"
-                    [class.ring-emerald-400]="i !== store.currentQuestionIndex() && !!store.answers()[q.questionId]"
-                    [class.text-emerald-700]="i !== store.currentQuestionIndex() && !!store.answers()[q.questionId]"
-                    [class.bg-emerald-50]="i !== store.currentQuestionIndex() && !!store.answers()[q.questionId]"
-                    [class.ring-slate-200]="i !== store.currentQuestionIndex() && !store.answers()[q.questionId]"
-                    [class.text-slate-400]="i !== store.currentQuestionIndex() && !store.answers()[q.questionId]"
+                    [class.ring-emerald-400]="i !== store.currentQuestionIndex() && store.isQuestionAnswered(q.questionId)"
+                    [class.text-emerald-700]="i !== store.currentQuestionIndex() && store.isQuestionAnswered(q.questionId)"
+                    [class.bg-emerald-50]="i !== store.currentQuestionIndex() && store.isQuestionAnswered(q.questionId)"
+                    [class.ring-slate-200]="i !== store.currentQuestionIndex() && !store.isQuestionAnswered(q.questionId)"
+                    [class.text-slate-400]="i !== store.currentQuestionIndex() && !store.isQuestionAnswered(q.questionId)"
                     (click)="store.goToQuestion(i)">
-                    @if (i !== store.currentQuestionIndex() && !!store.answers()[q.questionId]) {
+                    @if (i !== store.currentQuestionIndex() && store.isQuestionAnswered(q.questionId)) {
                       <div class="absolute inset-0 bg-emerald-400/10"></div>
                     }
                     <span class="relative z-10">{{ i + 1 }}</span>
